@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="hu">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -49,28 +49,28 @@
 <canvas id="view"></canvas>
 <div id="status"></div>
 <div id="bar" class="hide">
-  <button id="bPlay">▶ Lejátszás</button>
-  <button id="bLock">Rögzítés</button>
-  <button id="bReset">Újrakeresés</button>
+  <button id="bPlay">▶ Play</button>
+  <button id="bLock">Lock</button>
+  <button id="bReset">Re-detect</button>
   <button id="bRot">↻ 180°</button>
   <span class="sep"></span>
-  <select id="meter" title="Ütem: a kör hossza negyedekben"><option value="1" selected>1/4</option><option value="2">2/4</option><option value="3">3/4</option><option value="4">4/4</option><option value="5">5/4</option><option value="6">6/4</option><option value="7">7/4</option></select>
-  <select id="subdiv" title="Beosztás (rács)"><option value="1">Negyed</option><option value="2" selected>Nyolcad</option><option value="3">Triola</option><option value="4">Tizenhatod</option><option value="6">Szextola</option></select>
-  <button id="bSnap" class="on" title="Rácsra igazítás">Rács: be</button>
-  <button id="bClear" title="Minden hang törlése, csak az 1 marad">Ürítés</button>
-  <span id="occW"><button id="bOcc" title="Mi takarja el a kört">Takarás ▴</button>
-    <span id="occM"><button id="bHand" title="A kezed a kör előtt látszik (eltakarja a hangokat)">Kéz</button><button id="bStick" title="A dobverő a kör előtt látszik">Dobverő</button></span></span>
+  <select id="meter" title="Meter: circle length in quarter notes"><option value="1" selected>1/4</option><option value="2">2/4</option><option value="3">3/4</option><option value="4">4/4</option><option value="5">5/4</option><option value="6">6/4</option><option value="7">7/4</option></select>
+  <select id="subdiv" title="Subdivision (grid)"><option value="1">Quarter</option><option value="2" selected>Eighth</option><option value="3">Triplet</option><option value="4">Sixteenth</option><option value="6">Sextuplet</option></select>
+  <button id="bSnap" class="on" title="Snap to grid">Grid: on</button>
+  <button id="bClear" title="Delete every note, keep the 1">Clear</button>
+  <span id="occW"><button id="bOcc" title="What covers the circle">Occlusion ▴</button>
+    <span id="occM"><button id="bHand" title="Your hand shows in front of the circle (covers the notes)">Hand</button><button id="bStick" title="The drumstick shows in front of the circle">Stick</button></span></span>
 </div>
 <div id="recp" class="hide">
-  <select id="fmt" title="Képarány"><option value="">Teljes kép</option><option value="16:9">16:9</option><option value="9:16">9:16 telefon</option></select>
-  <button id="bClean" title="Tiszta nézet a képernyőfelvevőhöz (H)">Tiszta nézet · H</button>
+  <select id="fmt" title="Aspect ratio"><option value="">Full frame</option><option value="16:9">16:9</option><option value="9:16">9:16 phone</option></select>
+  <button id="bClean" title="Clean view for a screen recorder (H)">Clean view · H</button>
 </div>
 <div id="hint"></div>
 <div id="start">
   <h1>metrum × pad</h1>
-  <p>Tartsd a kamerát nagyjából merőlegesen a gyakorlópad fölé. A ritmuskör magától ráül a gumilapra.</p>
-  <button class="main" id="bCam">Kamera indítása</button>
-  <button id="bTest">Tesztkép</button>
+  <p>Hold the camera roughly straight above the practice pad. The rhythm circle snaps onto the pad by itself.</p>
+  <button class="main" id="bCam">Start camera</button>
+  <button id="bTest">Test image</button>
   <p class="err hide" id="err"></p>
 </div>
 <script>
@@ -111,7 +111,7 @@ function startImage(url){return new Promise((ok,bad)=>{const im=new Image();im.o
 function srcSize(){if(!src)return;srcW=src.videoWidth||src.naturalWidth;srcH=src.videoHeight||src.naturalHeight}
 function begin(){$('bRot').classList.toggle('on',!!rot);$('start').classList.add('hide');$('bar').classList.remove('hide');$('recp').classList.remove('hide');
   resize();requestAnimationFrame(frame)}
-$('bCam').onclick=async()=>{initAudio();try{await startCamera();begin()}catch(e){showErr('A kamera nem indult: '+(e.message||e.name))}};
+$('bCam').onclick=async()=>{initAudio();try{await startCamera();begin()}catch(e){showErr('Camera did not start: '+(e.message||e.name))}};
 $('bTest').onclick=async()=>{initAudio();await startImage('test-pad.webp');begin()};
 function showErr(t){const e=$('err');e.textContent=t;e.classList.remove('hide')}
 if(Q.has('test'))startImage(Q.get('test')||'test-pad.webp').then(begin);
@@ -524,7 +524,7 @@ function togglePlay(){
   initAudio();ac.resume();
   if(playing){playing=false;clearInterval(timer)}
   else{playing=true;posLen=cycLen();posT=ac.currentTime+.06;posP=0;schedP=0;schedule();timer=setInterval(schedule,25)}
-  $('bPlay').textContent=playing?'❚❚ Szünet':'▶ Lejátszás';$('bPlay').classList.toggle('on',playing);
+  $('bPlay').textContent=playing?'❚❚ Pause':'▶ Play';$('bPlay').classList.toggle('on',playing);
 }
 $('bPlay').onclick=togglePlay;
 $('bLock').onclick=()=>{locked=!locked&&!!ell;$('bLock').classList.toggle('on',locked)};
@@ -599,7 +599,7 @@ const dispPh=n=>{const gl=n.glide;if(!gl)return n.ph;const t=(performance.now()-
 // (elengedés bekapcsolt rácsnál, csoportmozgatás) vagy új felosztás írja át
 const homeOf=n=>{const N=gridN();if(n.home==null||n.homeN!==N){n.home=(Math.round(n.ph*N)%N)/N;n.homeN=N}return n.home};
 const snapPh=ph=>snap?(Math.round(ph*gridN())%gridN())/gridN():ph;
-$('bSnap').onclick=()=>{snap=!snap;$('bSnap').classList.toggle('on',snap);$('bSnap').textContent='Rács: '+(snap?'be':'ki')};
+$('bSnap').onclick=()=>{snap=!snap;$('bSnap').classList.toggle('on',snap);$('bSnap').textContent='Grid: '+(snap?'on':'off')};
 const BPM_MIN=40,BPM_MAX=240,BPM_PER_TURN=60;
 function toUnit(x,y){const iv=invSym(ell.m11,ell.m12,ell.m22),u=x-ell.cx,v=y-ell.cy;return[iv[0]*u+iv[1]*v,iv[1]*u+iv[2]*v]}
 function rhoAt(x,y){const w=toUnit(x,y);return Math.hypot(w[0],w[1])}
@@ -713,7 +713,7 @@ async function initHands(){
   }catch(e){console.warn('kézkövetés nem indult',e);
     // többnyire hálózati akadás (a modell ~8 MB, CDN-ről jön): magától újrapróbálja
     const wait=Math.min(30,2**handsTry++*2);
-    $('status').dataset.err=`A kézkövetés nem töltődött be (${e.message||e.name||'hálózat'}) · újra ${wait} mp múlva`;
+    $('status').dataset.err=`Hand tracking did not load (${e.message||e.name||'network'}) · retrying in ${wait} s`;
     setTimeout(initHands,wait*1000)}
 }
 // a kép kicsinyítve megy át (a modell belül úgyis kis képpel dolgozik)
@@ -874,7 +874,7 @@ function trackHands(){
 
 /* ---------------- a ritmuskör (egység = a pad sugara) ---------------- */
 const DIAL_OUT=.9,R=DIAL_OUT/1.235,BAND=R*.47,NR=.125;
-const SUB_NAME={1:'NEGYED',2:'NYOLCAD',3:'TRIOLA',4:'TIZENHATOD',6:'SZEXTOLA'};
+const SUB_NAME={1:'QUARTER',2:'EIGHTH',3:'TRIPLET',4:'SIXTEENTH',6:'SEXTUPLET'};
 function drawDial(px){ // px: egy képernyőpixel egységben
   const N=gridN();
   // belső tárcsa + sugaras textúra
@@ -977,13 +977,17 @@ function drawDial(px){ // px: egy képernyőpixel egységben
   const bg=grab&&grab.what==='bpm';ctx.fillStyle=bg?`rgb(${INK})`:'rgba(255,255,255,.42)';ctx.font=`900 ${bg?130:115}px Montserrat, sans-serif`;ctx.fillText(String(bpm),0,300);
   ctx.font='600 42px Montserrat, sans-serif';ctx.fillText('BPM',0,385);
   // fent: ütem és beosztás — mozgatás közben a hang helye az ütésen belül (%)
-  if(grab&&grab.what==='note'){const b=grab.note.ph*meter,pct=Math.round((b-Math.floor(b))*100);
+  // páros felosztásnál a felütés (páratlan rácspont) eltolása swing-arány, mint az appban:
+  // a hang helye a két rácslépésnyi párban (50 % = egyenes, 66 % = triola)
+  if(grab&&grab.what==='note'){const n=grab.note,N=gridN(),k=Math.round(homeOf(n)*N)%N;let pct,lab;
+    if(subdiv%2===0&&k%2===1){let d=n.ph-(k-1)/N;d-=Math.floor(d);pct=Math.round(d*N/2*100);lab='SWING'}
+    else{const b=n.ph*meter;pct=Math.round((b-Math.floor(b))*100);lab=meter>1?'BEAT '+(Math.floor(b)+1):'IN THE BEAT'}
     ctx.fillStyle=`rgb(${INK})`;ctx.font='900 64px Montserrat, sans-serif';ctx.fillText(pct+'%',0,-300);
-    ctx.font='700 34px Montserrat, sans-serif';ctx.fillText(meter>1?(Math.floor(b)+1)+'. ÜTÉS':'AZ ÜTÉSBEN',0,-365)}
-  else if(groupMode){ctx.fillStyle=`rgb(${INK})`;ctx.font='900 46px Montserrat, sans-serif';ctx.fillText('CSOPORT',0,-300);
-    ctx.font='700 30px Montserrat, sans-serif';ctx.fillText('HÚZD VÉGIG A MUTATÓUJJAD',0,-360)}
+    ctx.font='700 34px Montserrat, sans-serif';ctx.fillText(lab,0,-365)}
+  else if(groupMode){ctx.fillStyle=`rgb(${INK})`;ctx.font='900 46px Montserrat, sans-serif';ctx.fillText('GROUP',0,-300);
+    ctx.font='700 30px Montserrat, sans-serif';ctx.fillText('DRAG YOUR INDEX FINGER ALONG',0,-360)}
   else{ctx.fillStyle='rgba(255,255,255,.55)';ctx.font='900 64px Montserrat, sans-serif';ctx.fillText(meter+'/4',0,-300);
-    ctx.font='700 34px Montserrat, sans-serif';ctx.fillText(SUB_NAME[subdiv]+(snap?'':' · SZABAD'),0,-365)}
+    ctx.font='700 34px Montserrat, sans-serif';ctx.fillText(SUB_NAME[subdiv]+(snap?'':' · FREE'),0,-365)}
   ctx.restore();
 }
 function rr(x,y,w,h,r){ctx.beginPath();ctx.roundRect?ctx.roundRect(x,y,w,h,r):ctx.rect(x,y,w,h);ctx.fill()}
@@ -1020,7 +1024,7 @@ function drawHandsOver(f){
 // Takarás menü: Kéz / Dobverő külön kapcsolható
 function occUI(){$('bHand').classList.toggle('on',handFront);$('bStick').classList.toggle('on',stickFront);
   $('bOcc').classList.toggle('on',handFront||stickFront);
-  $('bOcc').textContent='Takarás: '+(handFront&&stickFront?'kéz+verő':handFront?'kéz':stickFront?'verő':'ki')+' ▴'}
+  $('bOcc').textContent='Occlusion: '+(handFront&&stickFront?'hand+stick':handFront?'hand':stickFront?'stick':'off')+' ▴'}
 occUI();
 $('bOcc').onclick=e=>{e.stopPropagation();$('occW').classList.toggle('open')};
 document.addEventListener('pointerdown',e=>{if(!$('occW').contains(e.target))$('occW').classList.remove('open')});
@@ -1079,7 +1083,7 @@ $('fmt').onchange=e=>setFmt(e.target.value);
 {const v=localStorage.getItem('padFmt');if(v&&OUT[v])fmt=v,$('fmt').value=v}
 function hint(t,ms=2500){const h=$('hint');h.textContent=t;h.classList.add('on');clearTimeout(hint.t);hint.t=setTimeout(()=>h.classList.remove('on'),ms)}
 function setClean(on){clean=on;document.body.classList.toggle('clean',on);
-  if(on)hint('Tiszta nézet · H vagy Esc: vissza',1800);else $('hint').classList.remove('on')}
+  if(on)hint('Clean view · H or Esc to exit',1800);else $('hint').classList.remove('on')}
 $('bClean').onclick=()=>setClean(true);
 addEventListener('keydown',e=>{if(e.target.closest&&e.target.closest('select,input'))return;
   if(e.key==='h'||e.key==='H')setClean(!clean);else if(e.key==='Escape'&&clean)setClean(false)});
@@ -1099,8 +1103,8 @@ function frame(){
   if(trackDue(performance.now()))timed('track',track);
   if(ell&&maskDue(performance.now()))timed('mask',requestMask);
   timed('render',renderScene);
-  $('status').textContent=$('status').dataset.err?$('status').dataset.err:grab?(grab.what==='bpm'?'Tempó: '+bpm+' BPM':grab.what==='group'?'Csoport mozgatása':'Hang mozgatása'):!ell?(seed?'Keresem… (koppints a padra, ha nem találja)':'Keresem a padot…')
-    :locked?'Rögzítve':hands||handW?'Mutatóujj ½ mp a körön: új hang · Nyitott tenyérrel lesöpörve: törlés · Ököl + a másik mutatóujjal végighúzva: csoport · Csippentés csoporton: csoport mozgatása · Csippents egy hangra: mozgatás · Jobb kéz csippentve a közepén tekerve: tempó · Jobb mutató a play-en: indítás':'Pad megvan · koppints középre a lejátszáshoz';
+  $('status').textContent=$('status').dataset.err?$('status').dataset.err:grab?(grab.what==='bpm'?'Tempo: '+bpm+' BPM':grab.what==='group'?'Moving group':'Moving note'):!ell?(seed?'Searching… (tap the pad if it is not found)':'Searching for the pad…')
+    :locked?'Locked':hands||handW?'Index finger ½ s on the circle: new note · Sweep with open palm: delete · Fist + drag the other index finger: group · Pinch a group: move group · Pinch a note: move it · Right-hand pinch and twist in the centre: tempo · Right index on play: start':'Pad found · tap the centre to play';
 }
 // hibakereséshez
 window.__pad={perf,get fps(){return fps},get grab(){return grab},fake(h){handPts=h},sweep(){return sweep(performance.now())},get mask(){return{hasMask,padBase}},get notes(){return notes},get groups(){return groups},get dbg(){return dbg},get steady(){return steadyN},makeGroups,mark(){const t=performance.now();groupMode=updGroupMode(t);if(groupMode)markGroups(t);else finishMark();return gPaint&&{a0:gPaint.a0,acc:gPaint.acc}},finish:finishMark,get hands(){return hands},get ell(){return ell},initHands,startGrab,get hands2(){return handPts},get hop(){return handsOnPad}};
