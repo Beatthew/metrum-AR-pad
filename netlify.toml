@@ -1,0 +1,5 @@
+# Önálló Netlify site (repo: Beatthew/metrum-AR-pad, base directory: a repó gyökere).
+# Nincs build: a mappa tartalma egy az egyben kimegy.
+[build]
+  publish = "."
+  command = ""

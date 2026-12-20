@@ -1,0 +1,5 @@
+# A fő oldal tiltja a kamerát — ez a promó külön site-on fut, itt engedjük.
+/*
+  Permissions-Policy: camera=(self), microphone=(self)
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin

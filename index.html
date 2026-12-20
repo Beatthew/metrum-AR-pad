@@ -1,0 +1,1110 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>metrum — pad AR</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;700;900&display=swap" rel="stylesheet">
+<style>
+  html,body{margin:0;height:100%;background:#000;overflow:hidden;color:#fff;
+    font-family:Montserrat,system-ui,sans-serif;-webkit-user-select:none;user-select:none}
+  #view{position:fixed;inset:0;width:100%;height:100%;touch-action:none;isolation:isolate}
+  #status{position:fixed;left:0;right:0;top:max(14px,env(safe-area-inset-top));text-align:center;
+    font-size:13px;font-weight:700;letter-spacing:.04em;pointer-events:none;text-shadow:0 1px 4px #000}
+  #bar{position:fixed;left:0;right:0;bottom:max(16px,env(safe-area-inset-bottom));display:flex;
+    justify-content:center;gap:10px}
+  #bar button,#start button{font:inherit;font-weight:700;font-size:14px;color:#fff;border:0;cursor:pointer;
+    background:rgba(40,40,40,.82);padding:11px 16px;border-radius:12px}
+  @media (max-width:480px){#bar{gap:6px}#bar button{font-size:12px;padding:10px 11px}}
+  #occW{position:relative;display:inline-flex}
+  #occM{position:absolute;bottom:calc(100% + 8px);right:0;display:none;flex-direction:column;gap:6px;padding:6px;background:rgba(20,20,20,.9);border-radius:14px}
+  #occW.open #occM{display:flex}
+  #occM button{white-space:nowrap}
+  #bar button.on{background:rgb(96,255,157);color:#0c1a12}
+  #bar select{font:inherit;font-weight:700;font-size:14px;color:#fff;border:0;cursor:pointer;background:rgba(40,40,40,.82);padding:11px 10px;border-radius:12px}
+  #bar .sep{width:6px}
+  @media (max-width:900px){#bar{flex-wrap:wrap;padding:0 8px}}
+  #start{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
+    gap:14px;background:#111;text-align:center;padding:24px}
+  #start h1{margin:0;font-weight:900;font-size:28px}
+  #start p{margin:0;max-width:300px;font-size:14px;line-height:1.45;color:#bbb}
+  #start button.main{background:rgb(96,255,157);color:#0c1a12;font-size:16px;padding:14px 22px}
+  #start .err{color:#ff8a8a}
+  .hide{display:none!important}
+  #bar,#status{transition:opacity .4s}
+  #recp{position:fixed;top:max(10px,env(safe-area-inset-top));right:12px;display:flex;gap:6px;align-items:center;transition:opacity .4s}
+  #recp select,#recp button{font:inherit;font-size:12px;font-weight:700;color:#fff;background:rgba(40,40,40,.85);border:0;border-radius:10px;padding:8px 10px;cursor:pointer}
+  body:has(#recp:not(.hide)) #status{top:calc(max(10px,env(safe-area-inset-top)) + 42px)}
+  /* tiszta nézet a képernyőfelvevőhöz: semmi más, csak a kép (a kurzor is eltűnik) */
+  body.clean #bar,body.clean #status,body.clean #recp{opacity:0!important;pointer-events:none}
+  body.clean,body.clean #view{cursor:none}
+  #hint{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:rgba(20,20,20,.85);color:#fff;font-size:13px;font-weight:700;
+    padding:10px 14px;border-radius:10px;pointer-events:none;opacity:0;transition:opacity .4s;white-space:nowrap}
+  #hint.on{opacity:1}
+</style>
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="status"></div>
+<div id="bar" class="hide">
+  <button id="bPlay">▶ Lejátszás</button>
+  <button id="bLock">Rögzítés</button>
+  <button id="bReset">Újrakeresés</button>
+  <button id="bRot">↻ 180°</button>
+  <span class="sep"></span>
+  <select id="meter" title="Ütem: a kör hossza negyedekben"><option value="1" selected>1/4</option><option value="2">2/4</option><option value="3">3/4</option><option value="4">4/4</option><option value="5">5/4</option><option value="6">6/4</option><option value="7">7/4</option></select>
+  <select id="subdiv" title="Beosztás (rács)"><option value="1">Negyed</option><option value="2" selected>Nyolcad</option><option value="3">Triola</option><option value="4">Tizenhatod</option><option value="6">Szextola</option></select>
+  <button id="bSnap" class="on" title="Rácsra igazítás">Rács: be</button>
+  <button id="bClear" title="Minden hang törlése, csak az 1 marad">Ürítés</button>
+  <span id="occW"><button id="bOcc" title="Mi takarja el a kört">Takarás ▴</button>
+    <span id="occM"><button id="bHand" title="A kezed a kör előtt látszik (eltakarja a hangokat)">Kéz</button><button id="bStick" title="A dobverő a kör előtt látszik">Dobverő</button></span></span>
+</div>
+<div id="recp" class="hide">
+  <select id="fmt" title="Képarány"><option value="">Teljes kép</option><option value="16:9">16:9</option><option value="9:16">9:16 telefon</option></select>
+  <button id="bClean" title="Tiszta nézet a képernyőfelvevőhöz (H)">Tiszta nézet · H</button>
+</div>
+<div id="hint"></div>
+<div id="start">
+  <h1>metrum × pad</h1>
+  <p>Tartsd a kamerát nagyjából merőlegesen a gyakorlópad fölé. A ritmuskör magától ráül a gumilapra.</p>
+  <button class="main" id="bCam">Kamera indítása</button>
+  <button id="bTest">Tesztkép</button>
+  <p class="err hide" id="err"></p>
+</div>
+<script>
+(()=>{ // saját hatókör: a MediaPipe wasm-ragasztója globális neveket (dbg, out, err…) használ
+'use strict';
+/* =====================================================================
+   metrum — gyakorlópad AR, 1. lépés
+   A kamera képén megkeressük a sötét, kerek gumilapot, ellipszist illesztünk
+   a peremére, és erre az ellipszisre rajzoljuk rá a ritmuskört (2 nyolcad).
+   A kör → ellipszis leképezés egy szimmetrikus 2×2 mátrix (M): ez közel kör
+   alakú padnál is stabil, és nem forgatja el a kört — az 1-es mindig felül van.
+   ===================================================================== */
+const Q=new URLSearchParams(location.search);
+const DEBUG=Q.has('debug');
+const INK='96,255,157';          // az app alap témájának zöldje
+
+const view=document.getElementById('view'),vctx=view.getContext('2d');
+let ctx=vctx,FIT='contain';   // felvételkor a jelenet a felvételi vászonra rajzolódik, „cover" illesztéssel
+const $=id=>document.getElementById(id);
+let src=null,srcW=0,srcH=0,dpr=1,W=0,H=0;
+// 180°-os forgatás: a szemben álló webkamera „fejjel lefelé" látja a padot.
+// Forgatva a kezek alulról jönnek, és a jobb kéz jobbra esik — ahogy magad előtt látod.
+// (Ez nem tükrözés: a sima tükrözés a két kezet felcserélné.)
+let rot=Q.has('rot')?Q.get('rot')!=='0':null;   // null: a forrás dönt (kamera: be, tesztkép: ki)
+function drawSrc(c,x,y,w,h){if(!rot){c.drawImage(src,x,y,w,h);return}
+  c.save();c.translate(x+w,y+h);c.scale(-1,-1);c.drawImage(src,0,0,w,h);c.restore()}
+
+/* ---------------- forrás: kamera vagy tesztkép ---------------- */
+// 1080p kamerakép (a képernyőfelvételre ez kerül); gyengébb gépen ?sd = 720p
+const HD=!new URLSearchParams(location.search).has('sd');
+async function startCamera(){
+  const v=document.createElement('video');v.playsInline=true;v.muted=true;v.setAttribute('playsinline','');
+  const st=await navigator.mediaDevices.getUserMedia({audio:false,video:{
+    facingMode:{ideal:'environment'},width:{ideal:HD?1920:1280},height:{ideal:HD?1080:720},frameRate:{ideal:30}}});
+  v.srcObject=st;await v.play();src=v;if(rot===null)rot=true;initHands();
+}
+function startImage(url){return new Promise((ok,bad)=>{const im=new Image();im.onload=()=>{src=im;if(rot===null)rot=false;ok()};im.onerror=bad;im.src=url})}
+function srcSize(){if(!src)return;srcW=src.videoWidth||src.naturalWidth;srcH=src.videoHeight||src.naturalHeight}
+function begin(){$('bRot').classList.toggle('on',!!rot);$('start').classList.add('hide');$('bar').classList.remove('hide');$('recp').classList.remove('hide');
+  resize();requestAnimationFrame(frame)}
+$('bCam').onclick=async()=>{initAudio();try{await startCamera();begin()}catch(e){showErr('A kamera nem indult: '+(e.message||e.name))}};
+$('bTest').onclick=async()=>{initAudio();await startImage('test-pad.webp');begin()};
+function showErr(t){const e=$('err');e.textContent=t;e.classList.remove('hide')}
+if(Q.has('test'))startImage(Q.get('test')||'test-pad.webp').then(begin);
+
+function resize(){
+  dpr=Math.min(2,window.devicePixelRatio||1);
+  if(fmt){
+    // felvételi nézet: maga a vászon lesz a 16:9 / 9:16 keret, ezt veszi fel a böngésző
+    const [ow,oh]=OUT[fmt],a=ow/oh,bw=Math.floor(Math.min(innerWidth,innerHeight*a)),bh=Math.floor(bw/a);
+    box={x:Math.floor((innerWidth-bw)/2),y:Math.floor((innerHeight-bh)/2)};W=bw;H=bh;FIT='cover';
+    Object.assign(view.style,{left:box.x+'px',top:box.y+'px',width:bw+'px',height:bh+'px',right:'auto',bottom:'auto'});
+  }else{box=null;W=innerWidth;H=innerHeight;FIT='contain';
+    Object.assign(view.style,{left:'',top:'',width:'',height:'',right:'',bottom:''})}
+  view.width=Math.round(W*dpr);view.height=Math.round(H*dpr);
+}
+addEventListener('resize',resize);
+
+// a forráskép „contain" illesztése a képernyőre
+function fit(){const sc=(FIT==='cover'?Math.max:Math.min)(W/srcW,H/srcH);return{sc,ox:(W-srcW*sc)/2,oy:(H-srcH*sc)/2}}
+
+/* ---------------- 2×2 szimmetrikus mátrix segédek ---------------- */
+// S=[[a,b],[b,c]] pozitív definit → √S = (S+√det·I)/√(tr+2√det)
+function sqrtSym(a,b,c){const s=Math.sqrt(a*c-b*b),t=Math.sqrt(a+c+2*s);return[(a+s)/t,b/t,(c+s)/t]}
+function invSym(a,b,c){const d=a*c-b*b;return[c/d,-b/d,a/d]}
+
+/* =====================================================================
+   Képfeldolgozás külön szálon (padkeresés + logómaszk)
+   Ezekhez a kameraképet ki kell olvasni a videókártyáról, és az a fő szálon minden
+   alkalommal megállítaná a képet. A visionMain törzse ezért egy workerben fut; a fő
+   szál csak képkockát küld, és a kész eredményt veszi át.
+   ===================================================================== */
+function visionMain(DEBUG){
+// ---- innen minden a külön szálon fut ----
+let src=null,srcW=0,srcH=0,handsOnPad=false;
+// Olcsó kiolvasás: a kameraképet előbb a videókártya kicsinyíti egy olyan vászonra, amelyből
+// SOHA nem olvasunk (különben a böngésző CPU-ra váltaná), és csak a kicsi eredmény kerül át a
+// kiolvasható vászonra. Közvetlenül a teljes 1080p képkocka másolódna a CPU-ra minden alkalommal.
+const gpuC={};
+function viaGPU(name,w,h,out,paint){
+  const c=gpuC[name]||(gpuC[name]=new OffscreenCanvas(1,1)),g=c.getContext('2d');
+  if(c.width!==w||c.height!==h){c.width=w;c.height=h}
+  g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,w,h);paint(g);
+  out.setTransform(1,0,0,1,0,0);out.globalCompositeOperation='copy';out.drawImage(c,0,0);out.globalCompositeOperation='source-over';
+}
+
+/* ---------------- padkeresés ---------------- */
+const DL=320;                         // a keresés felbontása (hosszabbik oldal)
+const dc=new OffscreenCanvas(1,1),dx=dc.getContext('2d',{willReadFrequently:true});
+const hc2=new OffscreenCanvas(1,1),hx2=hc2.getContext('2d',{willReadFrequently:true});
+let dbg=null;                         // hibakereső rajzhoz: peremhatár-pontok
+
+function otsu(L,n){
+  const h=new Float64Array(256);for(let i=0;i<n;i++)h[L[i]]++;
+  let sum=0;for(let i=0;i<256;i++)sum+=i*h[i];
+  let sB=0,wB=0,best=0,thr=100;
+  for(let t=0;t<256;t++){wB+=h[t];if(!wB)continue;const wF=n-wB;if(!wF)break;sB+=t*h[t];
+    const mB=sB/wB,mF=(sum-sB)/wF,v=wB*wF*(mB-mF)*(mB-mF);if(v>best){best=v;thr=t}}
+  return thr;
+}
+// sötét pixelek 4-szomszédos összefüggő foltjai
+function label(L,w,h,thr,mg=0){   // mg: ennyi pixeles sáv számít képszélnek
+  const lab=new Int32Array(w*h),comps=[],stack=new Int32Array(w*h);
+  for(let p=0;p<w*h;p++){
+    if(lab[p]||L[p]>thr)continue;
+    const id=comps.length+1;let sp=0,area=0,sx=0,sy=0,x0=w,x1=0,y0=h,y1=0,edge=0;
+    stack[sp++]=p;lab[p]=id;
+    while(sp){const q=stack[--sp],x=q%w,y=(q/w)|0;area++;sx+=x;sy+=y;
+      if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;
+      if(x<=mg||y<=mg||x>=w-1-mg||y>=h-1-mg)edge++;
+      if(x>0&&!lab[q-1]&&L[q-1]<=thr){lab[q-1]=id;stack[sp++]=q-1}
+      if(x<w-1&&!lab[q+1]&&L[q+1]<=thr){lab[q+1]=id;stack[sp++]=q+1}
+      if(y>0&&!lab[q-w]&&L[q-w]<=thr){lab[q-w]=id;stack[sp++]=q-w}
+      if(y<h-1&&!lab[q+w]&&L[q+w]<=thr){lab[q+w]=id;stack[sp++]=q+w}}
+    comps.push({id,area,cx:sx/area,cy:sy/area,x0,x1,y0,y1,edge});
+  }
+  return{lab,comps};
+}
+// Erózió: csak az a sötét pixel marad, amelynek a (2r+1)² környezete is mind sötét.
+// Így a padhoz érő vékony sötét kábel (vagy árnyékcsík) leválik róla, és a pad nem
+// „folyik ki" a kép széléig — enélkül a képszélt érintő foltot el kellett dobni.
+const ERO=3;
+function erodeDark(L,w,h,thr,r){
+  const S=w+1,I=new Int32Array(S*(h+1));
+  for(let y=0;y<h;y++){let row=0;for(let x=0;x<w;x++){row+=L[y*w+x]<=thr?1:0;I[(y+1)*S+x+1]=I[y*S+x+1]+row}}
+  const o=new Uint8Array(w*h).fill(255),full=(2*r+1)*(2*r+1);
+  for(let y=r;y<h-r;y++)for(let x=r;x<w-r;x++){
+    const v=I[(y+r+1)*S+x+r+1]-I[(y-r)*S+x+r+1]-I[(y+r+1)*S+x-r]+I[(y-r)*S+x-r];if(v===full)o[y*w+x]=0}
+  return o}
+function pickComp(comps,lab,w,h,seed){
+  if(seed){const p=Math.round(seed.y)*w+Math.round(seed.x),id=lab[p];return id?comps[id-1]:null}
+  let best=null,bs=0;const minA=w*h*.02;
+  for(const c of comps){
+    // a képszélen hosszan fekvő folt (nadrág, bútor, táska) nem pad; egy kicsit kilógó pad még jó
+    if(c.area<minA||c.edge>Math.sqrt(c.area)*.5)continue;
+    const bw=c.x1-c.x0+1,bh=c.y1-c.y0+1,fill=c.area/(bw*bh),asp=Math.min(bw,bh)/Math.max(bw,bh);
+    const s=c.area*Math.max(0,1-Math.abs(fill-.785)*2.2)*asp*asp;
+    if(s>bs){bs=s;best=c}
+  }
+  return best;
+}
+// kúpszelet-illesztés: A u²+B uv+C v²+D u+E v=1 (normalizált pontokon)
+function fitEllipse(P){
+  const n=P.length;if(n<8)return null;
+  let mx=0,my=0;for(const p of P){mx+=p[0];my+=p[1]}mx/=n;my/=n;
+  let s=0;for(const p of P)s+=(p[0]-mx)**2+(p[1]-my)**2;s=Math.sqrt(s/n);if(!s)return null;
+  const N=[...Array(5)].map(()=>new Float64Array(6));
+  for(const p of P){const u=(p[0]-mx)/s,v=(p[1]-my)/s,r=[u*u,u*v,v*v,u,v];
+    for(let i=0;i<5;i++){for(let j=0;j<5;j++)N[i][j]+=r[i]*r[j];N[i][5]+=r[i]}}
+  for(let i=0;i<5;i++){ // Gauss-elimináció
+    let m=i;for(let k=i+1;k<5;k++)if(Math.abs(N[k][i])>Math.abs(N[m][i]))m=k;[N[i],N[m]]=[N[m],N[i]];
+    if(Math.abs(N[i][i])<1e-12)return null;
+    for(let k=0;k<5;k++)if(k!==i){const f=N[k][i]/N[i][i];for(let j=i;j<6;j++)N[k][j]-=f*N[i][j]}}
+  const [A,B,C,D,E]=N.map((r,i)=>r[5]/r[i]);
+  const det=4*A*C-B*B;if(det<=0)return null;
+  const cu=(B*E-2*C*D)/det,cv=(B*D-2*A*E)/det;
+  // f(c+w)=wᵀQw + cᵀQc + Lᵀc − 1, a középpontban cᵀQc = −Lᵀc/2  →  wᵀQw = 1 − Lᵀc/2
+  const kc=1-(D*cu+E*cv)/2;if(kc<=0)return null;
+  const a=A/kc,b=B/2/kc,c=C/kc;if(a<=0||a*c-b*b<=0)return null;
+  const r=sqrtSym(a,b,c),M=invSym(r[0],r[1],r[2]);          // M = Q^(-1/2)
+  return{cx:mx+s*cu,cy:my+s*cv,m11:M[0]*s,m12:M[1]*s,m22:M[2]*s};
+}
+function rhoOf(E,x,y){const iv=invSym(E.m11,E.m12,E.m22),u=x-E.cx,v=y-E.cy;
+  const a=iv[0]*u+iv[1]*v,b=iv[1]*u+iv[2]*v;return Math.hypot(a,b)}
+const median=a=>{const s=[...a].sort((p,q)=>p-q);return s[s.length>>1]};
+
+function detect(seed){
+  const k=DL/Math.max(srcW,srcH),w=Math.round(srcW*k),h=Math.round(srcH*k);
+  if(dc.width!==w||dc.height!==h){dc.width=w;dc.height=h}
+  viaGPU('det',w,h,dx,g=>g.drawImage(src,0,0,w,h));
+  const d=dx.getImageData(0,0,w,h).data,L=new Uint8Array(w*h);
+  for(let i=0,j=0;i<w*h;i++,j+=4)L[i]=(d[j]*77+d[j+1]*150+d[j+2]*29)>>8;
+  const sd=seed?{x:seed.x*k,y:seed.y*k}:null;
+  // 1. menet: globális küszöb
+  let thr=otsu(L,w*h),{lab,comps}=label(erodeDark(L,w,h,thr,ERO),w,h,128,ERO),c=pickComp(comps,lab,w,h,sd);
+  if(!c)return null;
+  // 2. menet: helyi küszöb a folt belseje és a közvetlen környezete között
+  {const r0=Math.sqrt(c.area/Math.PI),inside=[],ring=[];
+    for(let i=0;i<720;i++){const a=i/720*Math.PI*2,ca=Math.cos(a),sa=Math.sin(a);
+      for(const [f,arr] of [[.5,inside],[1.25,ring]]){const x=Math.round(c.cx+ca*r0*f),y=Math.round(c.cy+sa*r0*f);
+        if(x>=0&&y>=0&&x<w&&y<h)arr.push(L[y*w+x])}}
+    if(inside.length&&ring.length){const t2=(median(inside)+median(ring))/2;
+      if(Math.abs(t2-thr)>4){const R=label(erodeDark(L,w,h,t2,ERO),w,h,128,ERO);
+        const c2=pickComp(R.comps,R.lab,w,h,sd||{x:c.cx,y:c.cy});
+        if(c2&&c2.area>c.area*.5){lab=R.lab;c=c2;thr=t2}}}}
+  // sugarak a folt középpontjából: az utolsó saját pixel, kis réseken (logó) átlépve
+  const r0=Math.sqrt(c.area/Math.PI),gap=r0*.3,rmax=r0*2,P=[];
+  for(let i=0;i<240;i++){const a=i/240*Math.PI*2,ca=Math.cos(a),sa=Math.sin(a);let last=0,out=0,off=false;
+    for(let r=0;r<rmax;r+=.5){const x=Math.round(c.cx+ca*r),y=Math.round(c.cy+sa*r);
+      if(x<ERO||y<ERO||x>=w-ERO||y>=h-ERO){off=out<2;break}   // itt kilóg a képből: nincs látható széle
+      if(lab[y*w+x]===c.id){last=r;out=0}else if((out+=.5)>gap)break}
+    // az erózió ERO pixellel beljebb hozta a szélt: visszatoljuk
+    if(last>r0*.4&&!off)P.push([c.cx+ca*(last+ERO),c.cy+sa*(last+ERO),a])}
+  // Él-finomítás teljes felbontáson (a sötét szegély csak 2-3 px). A pad vetett árnyéka (a fénnyel szemközti oldalon)
+  // ugyanolyan sötét, mint a pad lapja, ezért a folt ott „kihízik" — ettől csúszott el a
+  // kör. A pad peremén viszont körbefut egy SÖTÉTEBB perem: a sugár mentén az utolsó
+  // pixel, ami még ehhez a legsötétebb sávhoz tartozik, a pad valódi széle.
+  {const DH=1/k,W2=srcW,H2=srcH;
+    // csak a pad körüli dobozt olvassuk ki (gyorsabb, mint a teljes képkocka)
+    const bx=Math.max(0,Math.floor((c.cx-r0*1.45)*DH)),by=Math.max(0,Math.floor((c.cy-r0*1.45)*DH)),
+      bw=Math.min(W2,Math.ceil((c.cx+r0*1.45)*DH))-bx,bh=Math.min(H2,Math.ceil((c.cy+r0*1.45)*DH))-by;
+    if(bw<8||bh<8)return null;
+    if(hc2.width!==bw||hc2.height!==bh){hc2.width=bw;hc2.height=bh}
+    viaGPU('edge',bw,bh,hx2,g=>g.drawImage(src,-bx,-by));const d2=hx2.getImageData(0,0,bw,bh).data;
+    const Lh=(x,y)=>{x=Math.round(x)-bx;y=Math.round(y)-by;if(x<0||y<0||x>=bw||y>=bh)return 255;const j=(y*bw+x)*4;return(d2[j]*77+d2[j+1]*150+d2[j+2]*29)>>8};
+    const inn=[];for(let i=0;i<64;i++){const a=i/64*Math.PI*2;inn.push(Lh((c.cx+Math.cos(a)*r0*.75)*DH,(c.cy+Math.sin(a)*r0*.75)*DH))}
+    const padIn=median(inn);
+    for(const q of P){const a=q[2],ca=Math.cos(a),sa=Math.sin(a),re=Math.hypot(q[0]-c.cx,q[1]-c.cy)*DH,cx2=c.cx*DH,cy2=c.cy*DH;
+      // befelé az árnyék miatt, kifelé a megvilágított oldal világos peremélén (fazetta) túli
+      // vékony sötét szegély miatt keresünk
+      const r1=re-r0*DH*.18,r2=re+r0*DH*.13;const vals=[];
+      for(let r=r1;r<=r2;r+=.5){const v=(Lh(cx2+ca*r,cy2+sa*r)+Lh(cx2+ca*r-sa,cy2+sa*r+ca)+Lh(cx2+ca*r+sa,cy2+sa*r-ca))/3;vals.push([r,v])}
+      // a szél: ahol egy SÖTÉT pixel után kifelé erősen világosodik (perem → fa, vagy a
+      // megvilágított oldalon a vékony sötét szegély → fa). Az árnyékon belüli zaj kisebb
+      // ugrás egy világosabb alapról, ezért a sötétség is számít a pontozásban.
+      let best=-1e9,ro=null;const K=4;           // 4 minta = 2 px kifelé
+      for(let k=0;k+K<vals.length;k++){const [r,v]=vals[k],rise=vals[k+K][1]-v,sc=rise-.5*v;
+        if(rise>12&&sc>best){best=sc;ro=r}}
+      if(ro!==null){q[0]=c.cx+ca*(ro+1)/DH;q[1]=c.cy+sa*(ro+1)/DH}}}
+  // robusztus illesztés: a kilógó lábak és a beharapások kiszűrése
+  let pts=P,E=null;
+  for(const tol of [.08,.04,.025,.02]){
+    E=fitEllipse(pts);if(!E)return null;
+    const rh=P.map(p=>rhoOf(E,p[0],p[1])),m=median(rh);
+    const keep=P.filter((p,i)=>Math.abs(rh[i]-m)<tol*m);
+    if(keep.length<P.length*.4)break;pts=keep}
+  E=fitEllipse(pts);if(!E)return null;
+  // forrás-koordinátákba
+  const out={cx:E.cx/k,cy:E.cy/k,m11:E.m11/k,m12:E.m12/k,m22:E.m22/k};
+  const det=out.m11*out.m22-out.m12*out.m12,tr=out.m11+out.m22,disc=Math.sqrt(Math.max(0,tr*tr/4-det));
+  const ax1=tr/2+disc,ax2=tr/2-disc;
+  if(ax2<=0||ax2/ax1<.55)return null;                    // túl lapos: nem a pad, vagy túl ferde a kamera
+  out.r=Math.sqrt(det);out.q=pts.length/240;               // a peremnek ekkora része illeszkedik
+  if(DEBUG){const ks=new Set(pts);dbg=P.map(p=>[p[0]/k,p[1]/k,ks.has(p)])}
+  return out;
+}
+
+/* ---------------- követés: simítás + rögzítés ---------------- */
+/* ---------------- logó kimaszkolása ----------------
+   A pad képét „kiegyenesítjük" egy négyzetes vászonra (egység = a pad sugara).
+   1) Tanulás: a pad megtalálása után ~15 képkockán át (amíg nincs kéz a padon)
+      gyűjtjük, mely pixelek tartósan világosak. Ami a peremig ér (verő, kéz,
+      becsillanás), az nem logó — kidobjuk. Utána a logó-terület rögzül.
+   2) Takarás: minden képkockán csak a logó-területen takarunk, és ott is csak
+      azt, ami logószerű (fehér/szürke). A színes, világos pixel (fa verő, bőr)
+      átlátszik, így a logó fölé tartott verő is látszik. */
+const MS=256,mc=new OffscreenCanvas(1,1),mx=mc.getContext('2d',{willReadFrequently:true});
+mc.width=mc.height=MS;
+const maskC=new OffscreenCanvas(MS,MS),maskX=maskC.getContext('2d');
+const LEARN=15;
+let hasMask=false,learnN=0,learnCnt=null,logoRegion=null,logoSoft=null,padBG=null,padL=0,maskImg=null;
+// doboz-elmosás integrálképpel (MS×MS), r sugárral; a széleken a valódi elemszámmal oszt
+function boxBlur(a,_,r){const S=MS+1,I=new Float64Array(S*S);
+  for(let y=0;y<MS;y++){let row=0;for(let x=0;x<MS;x++){row+=a[y*MS+x];I[(y+1)*S+x+1]=I[y*S+x+1]+row}}
+  const o=new Float32Array(MS*MS);
+  for(let y=0;y<MS;y++){const y0=Math.max(0,y-r),y1=Math.min(MS,y+r+1);
+    for(let x=0;x<MS;x++){const x0=Math.max(0,x-r),x1=Math.min(MS,x+r+1);
+      o[y*MS+x]=(I[y1*S+x1]-I[y0*S+x1]-I[y1*S+x0]+I[y0*S+x0])/((y1-y0)*(x1-x0))}}
+  return o}
+function resetMask(){hasMask=false;learnN=0;learnCnt=null;logoRegion=null}
+function rectify(){mx.globalCompositeOperation='copy';mx.drawImage(src,0,0);return mx.getImageData(0,0,MS,MS).data}   // a fő szál már kiegyenesítve küldi
+const qAt=p=>{const h=MS/2,u=((p%MS)+.5)/h-1,v=(((p/MS)|0)+.5)/h-1;return u*u+v*v};
+function learnBG(d){
+  const n=MS*MS,reg=logoRegion;
+  // takaró szín pixelenként: a logón kívüli környezet átlaga (követi a pad fény-átmenetét)
+  const w=new Float32Array(n),ch=[0,1,2].map(()=>new Float32Array(n));
+  for(let p=0,j=0;p<n;p++,j+=4)if(!reg[p]&&qAt(p)<.97*.97){w[p]=1;ch[0][p]=d[j];ch[1][p]=d[j+1];ch[2][p]=d[j+2]}
+  const wb=boxBlur(w,null,14),cb=ch.map(c=>boxBlur(c,null,14));
+  padBG=new Uint8Array(n*3);let sL=0,sN=0;
+  for(let p=0;p<n;p++){const k=wb[p]>1e-3?1/wb[p]:0;for(let c=0;c<3;c++)padBG[p*3+c]=cb[c][p]*k;
+    if(reg[p]){sL+=(padBG[p*3]*77+padBG[p*3+1]*150+padBG[p*3+2]*29)>>8;sN++}}
+  padL=sN?sL/sN:60;
+}
+// a pad lapjának átlagos fényessége: ehhez képest „világos" a verő
+let base=55;
+function padBase(d){let sL=0,sN=0;for(let p=0,j=0;p<MS*MS;p+=5,j+=20){if(qAt(p)>.8*.8)continue;const L=(d[j]*77+d[j+1]*150+d[j+2]*29)>>8;if(L<110){sL+=L;sN++}}
+  if(sN)base=sL/sN}
+function buildMask(){
+  const d=rectify(),n=MS*MS;padBase(d);
+  if(!logoRegion){
+    if(handsOnPad)return;
+    // helyi háttér: erősen elmosott fényesség — a csillogás lassan változik, a logó éles
+    const Lm=new Float32Array(n);for(let p=0,j=0;p<n;p++,j+=4)Lm[p]=(d[j]*77+d[j+1]*150+d[j+2]*29)>>8;
+    const bg=boxBlur(Lm,null,20);
+    let cnt=0;for(let p=0;p<n;p+=7)if(qAt(p)<.85*.85)cnt++;
+    if(cnt<50)return;
+    if(!learnCnt)learnCnt=new Uint8Array(n);
+    for(let p=0;p<n;p++){if(qAt(p)>.96*.96)continue;if(Lm[p]>bg[p]+35)learnCnt[p]++}
+    if(++learnN<LEARN)return;
+    // tartósan világos pixelek, foltokra bontva; a peremig érő foltok nem logók
+    let reg=new Uint8Array(n);for(let p=0;p<n;p++)if(learnCnt[p]>=LEARN*.7)reg[p]=1;
+    const seen=new Uint8Array(n),stack=[];
+    for(let p=0;p<n;p++){if(!reg[p]||seen[p])continue;
+      const comp=[];let rim=false;stack.push(p);seen[p]=1;
+      while(stack.length){const q=stack.pop();comp.push(q);if(qAt(q)>.94*.94)rim=true;
+        for(const r of[q-1,q+1,q-MS,q+MS])if(r>=0&&r<n&&reg[r]&&!seen[r]){seen[r]=1;stack.push(r)}}
+      // a peremig érő és a nagy (csillogás) foltok nem logók
+      if(rim||comp.length>n*.04)for(const q of comp)reg[q]=0}
+    // tágítás (a betűk áttűnő, elmosódott széle is takarva legyen), majd a betűk közti
+    // rések és lyukak kitöltése: egy tömör, sima folt — így nem marad foltos „szellem"
+    for(let it=0;it<5;it++){const r2=reg.slice();
+      for(let y=1;y<MS-1;y++)for(let x=1;x<MS-1;x++){const p=y*MS+x;
+        if(!reg[p]&&(reg[p-1]||reg[p+1]||reg[p-MS]||reg[p+MS]||reg[p-MS-1]||reg[p-MS+1]||reg[p+MS-1]||reg[p+MS+1]))r2[p]=1}
+      reg=r2}
+    {const cl=boxBlur(reg,null,4);for(let p=0;p<n;p++)if(cl[p]>.45)reg[p]=1}   // zárás: a közeli részek összenőnek
+    {const out=new Uint8Array(n),st=[];for(let i=0;i<MS;i++)for(const p of[i,(MS-1)*MS+i,i*MS,i*MS+MS-1])if(!reg[p]&&!out[p]){out[p]=1;st.push(p)}
+      while(st.length){const q=st.pop(),x=q%MS;for(const r of[x>0?q-1:-1,x<MS-1?q+1:-1,q-MS,q+MS])if(r>=0&&r<n&&!reg[r]&&!out[r]){out[r]=1;st.push(r)}}
+      for(let p=0;p<n;p++)if(!out[p])reg[p]=1}                                 // lyukak kitöltése
+    logoRegion=reg;logoSoft=boxBlur(reg,null,2);learnCnt=null;maskImg=maskX.createImageData(MS,MS);
+    learnBG(d);
+
+  }
+  else if(!handsOnPad)learnBG(d);          // a takaró szín követi a fényviszonyokat
+  const o=maskImg.data;
+  for(let p=0;p<n;p++){const j=p*4;o[j]=padBG[p*3];o[j+1]=padBG[p*3+1];o[j+2]=padBG[p*3+2];o[j+3]=Math.round(255*Math.min(1,logoSoft[p]*1.6))}
+  maskX.putImageData(maskImg,0,0);hasMask=true;
+}
+
+let gen=-1;
+onmessage=e=>{const m=e.data;src=m.bmp;srcW=src.width;srcH=src.height;
+  try{
+    if(m.type==='detect'){dbg=null;const E=detect(m.seed);postMessage({type:'detect',gen:m.gen,E,dbg})}
+    else{if(m.gen!==gen){gen=m.gen;resetMask()}
+      handsOnPad=m.handsOnPad;buildMask();
+      const img=hasMask?maskC.transferToImageBitmap():null;
+      postMessage({type:'mask',gen,img,base,learnN},img?[img]:[])}
+  }catch(x){postMessage({type:m.type,gen:m.gen,err:String(x&&x.stack||x)})}
+  finally{src=null;m.bmp.close()}};
+}
+const visW=(()=>{const url=URL.createObjectURL(new Blob([`${sqrtSym}\n${invSym}\n(${visionMain})(${DEBUG})`],{type:'text/javascript'}));
+  const w=new Worker(url);URL.revokeObjectURL(url);return w})();
+let detBusy=false,detGen=0,maskBusy=false,maskGen=0,maskT=0,hasMask=false,maskImg=null,padBase=55,dbg=null;
+visW.onmessage=e=>{const m=e.data;if(m.err)console.warn('képfeldolgozás:',m.err);
+  if(m.type==='detect'){detBusy=false;if(m.gen!==detGen||m.err)return;dbg=m.dbg;onDetect(m.E)}
+  else{maskBusy=false;if(m.gen!==maskGen||m.err){if(m.img)m.img.close();return}
+    padBase=m.base;if(m.img){if(maskImg)maskImg.close();maskImg=m.img;hasMask=true}}};
+visW.onerror=e=>{console.warn('képfeldolgozó szál:',e.message);detBusy=maskBusy=false};
+function resetMask(){maskGen++;hasMask=false;maskT=0}
+// képkocka a külön szálnak: a videókártyán rajzoljuk ki, kiolvasás nélkül adjuk át
+const shotC={};
+function shot(name,w,h,paint){let c=shotC[name]||(shotC[name]=new OffscreenCanvas(w,h));if(c.width!==w||c.height!==h){c.width=w;c.height=h}
+  const g=c.getContext('2d');g.setTransform(1,0,0,1,0,0);paint(g);return c.transferToImageBitmap()}
+
+// Ha a pad egyszer megvan, a gyűrű NEM tűnik el: ha egy keresés nem sikerül (kéz, verő,
+// fényváltás), marad a legutóbbi helyén. Máshová csak akkor ugrik, ha az új helyet sok
+// egymás utáni, jó minőségű találat megerősíti. Elvenni csak az Újrakeresés és a forgatás tudja.
+let ell=null,locked=false,seed=null,pending=null,pendN=0,lostN=0,steadyN=0,trackT=0;
+function dropPad(sd){releaseGrab();detGen++;ell=null;handsOnPad=false;seed=sd||null;locked=false;pending=null;lostN=0;steadyN=0;resetMask();$('bLock').classList.remove('on')}
+// megállapodott padnál elég másodpercenként ránézni; keresés és költözés közben sűrűn
+function trackDue(now){
+  if(locked||detBusy)return false;
+  if(!ell)return now-trackT>60;
+  if(grab||handPts.length)return false;      // kéz a képen: a pad úgyis a helyén van
+  return now-trackT>(pending?60:steadyN<12?100:1000)}
+function track(){
+  trackT=performance.now();detBusy=true;
+  const bmp=shot('det',srcW,srcH,g=>drawSrc(g,0,0,srcW,srcH));
+  visW.postMessage({type:'detect',gen:detGen,bmp,seed},[bmp]);
+}
+function onDetect(E){
+  if(locked)return;
+  if(!E){pending=null;if(!ell&&seed&&++lostN>20){seed=null;lostN=0}return}
+  lostN=0;
+  if(!ell){ell=E;seed=null;steadyN=0;return}
+  if(E.q<.6)return;                          // félig takart perem: nem mozdítjuk
+  const jump=Math.hypot(E.cx-ell.cx,E.cy-ell.cy)/ell.r+Math.abs(E.r-ell.r)/ell.r;
+  if(jump>.15){
+    if(pending&&Math.hypot(E.cx-pending.cx,E.cy-pending.cy)/pending.r<.05){if(++pendN>=8){ell=E;pending=null;steadyN=0;resetMask()}}
+    else{pending=E;pendN=1}
+    return}
+  pending=null;steadyN=jump<.02?steadyN+1:0;
+  const al=.3;for(const key of['cx','cy','m11','m12','m22','r'])ell[key]+=(E[key]-ell[key])*al;
+}
+
+/* ---------------- logómaszk kérése ---------------- */
+const MS=256;
+function maskDue(now){return !maskBusy&&now-maskT>(hasMask?1000:60)&&!handsOnPad}
+function requestMask(){
+  maskT=performance.now();maskBusy=true;const iv=invSym(ell.m11,ell.m12,ell.m22),h=MS/2;
+  // képpont → egység: u = M⁻¹(p − c); egység → maszk-pixel: (u+1)·MS/2
+  const bmp=shot('mask',MS,MS,g=>{g.setTransform(iv[0]*h,iv[1]*h,iv[1]*h,iv[2]*h,h-(iv[0]*ell.cx+iv[1]*ell.cy)*h,h-(iv[1]*ell.cx+iv[2]*ell.cy)*h);drawSrc(g,0,0,srcW,srcH)});
+  visW.postMessage({type:'mask',gen:maskGen,bmp,handsOnPad},[bmp]);
+}
+
+/* ---------------- a dobverő a kör előtt ----------------
+   A pad sötét, a verő világos fa: a padon belül a világos ÉS meleg árnyalatú pixelek a
+   verők (és a bőr); a Meinl-logó és a csillogás fehér/szürke, azt a melegség-feltétel
+   kiszűri. A videókártya számolja, mindig az ÉPPEN látható képkockából — nincs kiolvasás,
+   és a kivágás nem késik a verőhöz képest. Kimenet: a kiegyenesített pad képe, ahol csak
+   a verő látszik (a többi átlátszó). */
+let stickFront=localStorage.getItem('padStickFront')!=='0';
+const ST=768;let stGL=null,stKey='';
+function initStickGL(){
+  const c=new OffscreenCanvas(ST,ST),g=c.getContext('webgl',{alpha:true,premultipliedAlpha:true,antialias:false,depth:false});
+  if(!g)return{c:null};
+  const sh=(t,code)=>{const o=g.createShader(t);g.shaderSource(o,code);g.compileShader(o);if(!g.getShaderParameter(o,g.COMPILE_STATUS))console.warn(g.getShaderInfoLog(o));return o};
+  const pr=g.createProgram();
+  g.attachShader(pr,sh(g.VERTEX_SHADER,'attribute vec2 p;varying vec2 u;void main(){u=vec2(p.x,-p.y);gl_Position=vec4(p,0.,1.);}'));
+  g.attachShader(pr,sh(g.FRAGMENT_SHADER,`precision highp float;varying vec2 u;uniform sampler2D t;uniform vec3 M;uniform vec2 C,S;uniform float rot,base;
+    vec3 px(vec2 q){vec2 v=(C+vec2(M.x*q.x+M.y*q.y,M.y*q.x+M.z*q.y))/S;if(rot>.5)v=1.-v;return texture2D(t,v).rgb;}
+    float hit(vec3 c){float l=dot(c,vec3(.301,.586,.113));return step(base+.149,l)*step(.063,c.r-c.b)*step(c.g-.024,c.r);}
+    void main(){if(dot(u,u)>.97){gl_FragColor=vec4(0.);return;}
+      float a=0.;for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++)a+=hit(px(u+vec2(float(x),float(y))/90.));
+      a=clamp((a/9.-.18)/.3,0.,1.);gl_FragColor=vec4(px(u)*a,a);}`));
+  g.linkProgram(pr);g.useProgram(pr);
+  g.bindBuffer(g.ARRAY_BUFFER,g.createBuffer());g.bufferData(g.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),g.STATIC_DRAW);
+  const l=g.getAttribLocation(pr,'p');g.enableVertexAttribArray(l);g.vertexAttribPointer(l,2,g.FLOAT,false,0,0);
+  g.bindTexture(g.TEXTURE_2D,g.createTexture());for(const [k,v] of[[g.TEXTURE_WRAP_S,g.CLAMP_TO_EDGE],[g.TEXTURE_WRAP_T,g.CLAMP_TO_EDGE],[g.TEXTURE_MIN_FILTER,g.LINEAR],[g.TEXTURE_MAG_FILTER,g.LINEAR]])g.texParameteri(g.TEXTURE_2D,k,v);
+  g.viewport(0,0,ST,ST);const U={};for(const k of['M','C','S','rot','base'])U[k]=g.getUniformLocation(pr,k);
+  return{c,g,U}}
+function stickLayer(){
+  if(!stGL)stGL=initStickGL();const {c,g,U}=stGL;if(!c||g.isContextLost())return null;
+  // ugyanarra a kamera-képkockára nem számoljuk újra
+  const key=[src.currentTime,ell.cx,ell.cy,ell.m11,ell.m12,ell.m22,padBase,rot].join();if(key===stKey)return c;stKey=key;
+  g.texImage2D(g.TEXTURE_2D,0,g.RGBA,g.RGBA,g.UNSIGNED_BYTE,src);
+  g.uniform3f(U.M,ell.m11,ell.m12,ell.m22);g.uniform2f(U.C,ell.cx,ell.cy);g.uniform2f(U.S,srcW,srcH);g.uniform1f(U.rot,rot?1:0);g.uniform1f(U.base,padBase/255);
+  g.clearColor(0,0,0,0);g.clear(g.COLOR_BUFFER_BIT);g.drawArrays(g.TRIANGLES,0,3);return c}
+
+/* ---------------- hang: szabad hangok egy körön ----------------
+   A kör = egy ütem (METER negyed). A hangok helye 0..1 a körön, nincsenek rácshoz
+   kötve; a rács (beosztás) csak segédjel, és a kiinduló minta. Az ütemezés egy
+   folyamatos, körökben mért pozíción halad, így tempóváltáskor sincs ugrás. */
+let bpm=110,meter=1,subdiv=2;
+const cycLen=()=>meter*60/bpm,gridN=()=>meter*subdiv;
+let ac=null,playing=false,timer=0;
+let notes=[],noteSeq=0;                 // {id, ph}: ph = hely a körön (0 = az „1", fent)
+const hits={};
+function gridNotes(){notes=[];for(let i=0;i<gridN();i++)notes.push({id:++noteSeq,ph:i/gridN()})}
+gridNotes();
+let master=null;
+function initAudio(){if(!ac){ac=new (window.AudioContext||window.webkitAudioContext)();master=ac.createGain();master.connect(ac.destination)}}
+function click(t,accent){
+  const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=accent?1750:1200;o.type='triangle';
+  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(accent?.9:.6,t+.002);g.gain.exponentialRampToValueAtTime(.001,t+.05);
+  o.connect(g).connect(master);o.start(t);o.stop(t+.06);
+}
+let posT=0,posP=0,posLen=1,schedP=0;
+const posAt=t=>posP+(t-posT)/posLen;
+function rebase(){const len=cycLen();if(len!==posLen){const now=ac.currentTime;posP=posAt(now);posT=now;posLen=len}}
+function schedule(){
+  rebase();const hz=posAt(ac.currentTime+.12);
+  for(let c=Math.floor(schedP);c<hz;c++)for(const n of notes){const P=c+n.ph;
+    if(P<schedP||P>=hz)continue;
+    const t=posT+(P-posP)*posLen,id=n.id;click(t,n.ph<1e-6);
+    setTimeout(()=>{hits[id]=performance.now()},Math.max(0,(t-ac.currentTime)*1000))}
+  schedP=Math.max(schedP,hz);
+}
+// a lejátszófej helye a körön (0..1)
+function headPhase(){rebase();const p=posAt(ac.currentTime);return p<0?0:p-Math.floor(p)}
+function togglePlay(){
+  initAudio();ac.resume();
+  if(playing){playing=false;clearInterval(timer)}
+  else{playing=true;posLen=cycLen();posT=ac.currentTime+.06;posP=0;schedP=0;schedule();timer=setInterval(schedule,25)}
+  $('bPlay').textContent=playing?'❚❚ Szünet':'▶ Lejátszás';$('bPlay').classList.toggle('on',playing);
+}
+$('bPlay').onclick=togglePlay;
+$('bLock').onclick=()=>{locked=!locked&&!!ell;$('bLock').classList.toggle('on',locked)};
+$('bRot').onclick=()=>{rot=!rot;$('bRot').classList.toggle('on',rot);handPts=[];dropPad()};
+$('bReset').onclick=()=>dropPad();
+// ütem és beosztás (egérrel, lent)
+$('meter').onchange=e=>{meter=+e.target.value;regrid();e.target.blur()};
+$('subdiv').onchange=e=>{subdiv=+e.target.value;regrid();e.target.blur()};
+// rácsváltás után az egymásra csúszott csoportokból az újabb marad
+function fixGroups(){const N=gridN(),seen=new Set();groups=groups.slice().reverse().filter(g=>{const idx=gIdx(g);if(idx.some(i=>seen.has(i)))return false;idx.forEach(i=>seen.add(i));return true}).reverse()}
+$('bClear').onclick=()=>{notes=notes.filter(n=>n.ph<1e-6);groups=[]};
+/* ---------------- csoportok (mint az appban) ----------------
+   Egy csoport a kör egy rácsszakasza: p1..p2 (rácspontok helye, 0..1, p2 ≥ p1, átfuthat az
+   „1"-en). A kiírt szám a lefedett rácspontok száma. Átfedésnél az új nyer: a régiből az
+   marad, amit nem takart el (akár két darabban). Rácsváltáskor a végek a legközelebbi
+   rácspontra kerülnek. */
+let groups=[],groupSeq=1;
+function gIdx(g){const N=gridN(),i1=Math.round(g.p1*N),i2=Math.round(g.p2*N),out=[];
+  for(let k=0;k<Math.min(i2-i1+1,N);k++)out.push(((i1+k)%N+N)%N);return out}
+const gridIdxOf=ph=>((Math.round(ph*gridN())%gridN())+gridN())%gridN();
+const groupHasPh=(g,ph)=>gIdx(g).includes(gridIdxOf(ph));
+function runsOf(idxs,N){
+  const s=[...new Set(idxs)].sort((a,b)=>a-b);if(!s.length)return[];
+  const runs=[];let cur=[s[0]];
+  for(let k=1;k<s.length;k++){if(s[k]===s[k-1]+1)cur.push(s[k]);else{runs.push(cur);cur=[s[k]]}}
+  runs.push(cur);
+  if(runs.length>1&&runs[0][0]===0&&runs[runs.length-1][runs[runs.length-1].length-1]===N-1)runs[0]=[...runs.pop(),...runs[0]];
+  return runs.map(r=>({start:r[0],len:r.length}));
+}
+function carveOut(taken){const N=gridN(),tk=new Set(taken);
+  for(const g of[...groups]){const idx=gIdx(g),keep=idx.filter(i=>!tk.has(i));if(keep.length===idx.length)continue;
+    groups=groups.filter(q=>q!==g);
+    for(const r of runsOf(keep,N))groups.push({id:groupSeq++,p1:r.start/N,p2:(r.start+r.len-1)/N})}}
+function makeGroups(idxSet){const N=gridN();
+  for(const r of runsOf([...idxSet],N)){carveOut(Array.from({length:r.len},(_,k)=>(r.start+k)%N));
+    const g={id:groupSeq++,p1:r.start/N,p2:(r.start+r.len-1)/N,born:performance.now()};groups.push(g);
+    // üres csoport kap egy hangot az első helyére (mint az appban)
+    if(!notes.some(n=>groupHasPh(g,n.ph))){const n={id:++noteSeq,ph:r.start/N};notes.push(n);hits[n.id]=performance.now()}}}
+// a rács változásakor a hangok maradnak; bekapcsolt rácsnál a legközelebbi rácspontra ugranak
+function regrid(){fixGroups();if(!snap)return;const seen=new Set();notes=notes.filter(n=>{n.ph=snapPh(n.ph);n.home=null;const k=Math.round(n.ph*gridN());if(seen.has(k))return false;seen.add(k);return true})}
+
+/* ---------------- fogások ----------------
+   grab = {by:'pointer'|'hand', what:'note'|'bpm', note, …}
+   note: egy hang megfogása (csippentve vagy egérrel) és szabad mozgatása a körön.
+   bpm:  jobb kezes csippentés a belső tárcsán — a középpont körül forgatva tekered
+         a tempót, mint egy gombot (egy teljes kör = 60 BPM). */
+let grab=null,snap=true;
+// Elengedés: bekapcsolt rácsnál a hang a legközelebbi rácspontra csúszik (az „1"-re nem,
+// és oda sem, ahol már ül egy másik hang — akkor a szomszédos szabadra)
+const wrap1=x=>{let v=((x%1)+1)%1;if(v>1-1e-9)v=0;return Math.round(v*1e9)/1e9};
+function releaseGrab(){
+  const g=grab;grab=null;
+  if(g&&g.what==='group'){const G=g.group,N=gridN(),k=Math.round(g.off),now=performance.now();
+    G.p1=wrap1(G.p1+k/N);G.p2=G.p1+(g.len-1)/N;G.off=0;G.gl={from:g.off-k,t0:now};
+    const mem=new Set(g.members);
+    g.members.forEach((n,i)=>{const from=n.ph,h=homeOf(n)-g.ph0[i];n.ph=wrap1(g.ph0[i]+k/N);n.home=wrap1(n.ph+h);n.glide={from,to:n.ph,t0:now}});
+    // a csoport alá került magányos hang, ha pont egy tag helyére esik, beleolvad
+    const taken=new Set(g.members.map(n=>Math.round(n.ph*N*1e6)));
+    notes=notes.filter(n=>mem.has(n)||!taken.has(Math.round(n.ph*N*1e6)));
+    return}
+  if(!g||g.what!=='note'||!snap)return;
+  const n=g.note,N=gridN(),from=n.ph,k0=Math.round(from*N);
+  const free=k=>{const kk=((k%N)+N)%N;return kk!==0&&!notes.some(q=>q!==n&&gridIdxOf(q.ph)===kk&&Math.abs(q.ph-kk/N)<1e-6)};
+  let k=k0;if(!free(k)){const dir=from*N>=k0?1:-1;for(let d=1;d<N;d++){if(free(k0+dir*d)){k=k0+dir*d;break}if(free(k0-dir*d)){k=k0-dir*d;break}}}
+  if(!free(k))return;
+  const to=(((k%N)+N)%N)/N;n.glide={from,to:to===0?1:to,t0:performance.now()};n.ph=to;n.home=to;n.homeN=N;
+}
+// a rajzolt hely: elengedés után egy rövid (120 ms) csúszás a rácspontra
+const dispPh=n=>{const gl=n.glide;if(!gl)return n.ph;const t=(performance.now()-gl.t0)/120;
+  if(t>=1){n.glide=null;return n.ph}const e=1-Math.pow(1-t,3);let d=gl.to-gl.from;if(d>.5)d-=1;if(d<-.5)d+=1;return gl.from+d*e};
+// a hang „otthona": a rácspont, amelyhez a lerakáskor a legközelebb volt; csak rácsra illesztés
+// (elengedés bekapcsolt rácsnál, csoportmozgatás) vagy új felosztás írja át
+const homeOf=n=>{const N=gridN();if(n.home==null||n.homeN!==N){n.home=(Math.round(n.ph*N)%N)/N;n.homeN=N}return n.home};
+const snapPh=ph=>snap?(Math.round(ph*gridN())%gridN())/gridN():ph;
+$('bSnap').onclick=()=>{snap=!snap;$('bSnap').classList.toggle('on',snap);$('bSnap').textContent='Rács: '+(snap?'be':'ki')};
+const BPM_MIN=40,BPM_MAX=240,BPM_PER_TURN=60;
+function toUnit(x,y){const iv=invSym(ell.m11,ell.m12,ell.m22),u=x-ell.cx,v=y-ell.cy;return[iv[0]*u+iv[1]*v,iv[1]*u+iv[2]*v]}
+function rhoAt(x,y){const w=toUnit(x,y);return Math.hypot(w[0],w[1])}
+const phOf=(ux,uy)=>(((Math.atan2(uy,ux)+Math.PI/2)/(Math.PI*2))%1+1)%1;
+const angOf=ph=>-Math.PI/2+ph*Math.PI*2;
+const isOne=n=>n.ph<1e-6;               // az „1" a helyén marad
+function noteAt(x,y,tol){const [ux,uy]=toUnit(x,y);let best=null,bd=NR*tol;
+  for(const n of notes){const a=angOf(n.ph),d=Math.hypot(ux-Math.cos(a)*R,uy-Math.sin(a)*R);if(d<bd){bd=d;best=n}}
+  return best}
+const onRing=(x,y)=>Math.abs(rhoAt(x,y)-R)<BAND*.62;
+// hova kerülne egy új hang ezen a ponton (rácsnál a legközelebbi rácspont; az „1"-re nem)
+function targetPh(x,y){const [ux,uy]=toUnit(x,y),f=phOf(ux,uy);if(snap)return snapPh(f);return Math.min(.999,Math.max(.001,f))}
+const noteAtPh=ph=>notes.find(n=>Math.abs(((n.ph-ph+1.5)%1)-.5)<(snap?.5/gridN():.012));
+function addNoteAt(x,y){const ph=targetPh(x,y);if(snap&&ph<1e-6)return null;const ex=noteAtPh(ph);if(ex&&snap)return ex;
+  const n={id:++noteSeq,ph};notes.push(n);hits[n.id]=performance.now();return n}
+function removeNote(n){if(isOne(n))return false;notes=notes.filter(q=>q!==n);return true}
+function startGrab(by,what,x,y,note){
+  const w=toUnit(x,y);grab={by,what,note,last:Math.atan2(w[1],w[0]),acc:0,b0:bpm,lostT:0,openN:0,pt:{x,y}};
+  if(what==='group')initGroupGrab(note,x,y);
+  moveGrab(x,y);
+}
+// Egy csoport a ringen: a csippentés/kattintás helyén lévő rácspont melyik csoporté
+function groupAt(x,y){if(Math.abs(rhoAt(x,y)-R)>BAND*.7)return null;const [ux,uy]=toUnit(x,y),i=gridIdxOf(phOf(ux,uy));
+  return groups.find(g=>gIdx(g).includes(i))||null}
+// Csoport fogása: a tagok rögzülnek, és kiszámoljuk, meddig csúszhat a csoport
+// mindkét irányba, mielőtt egy másik csoportba ütközne (a hüvelyek nem fednek át).
+function initGroupGrab(G,x,y){const N=gridN(),idx=gIdx(G),L=idx.length,[ux,uy]=toUnit(x,y);
+  const other=new Set();for(const q of groups)if(q!==G)gIdx(q).forEach(i=>other.add(i));
+  const ok=k=>idx.every(i=>!other.has((((i+k)%N)+N)%N));
+  let hi=0,lo=0;if(!other.size){hi=1e9;lo=-1e9}else{while(hi<N&&ok(hi+1))hi++;while(lo>-N&&ok(lo-1))lo--}
+  Object.assign(grab,{group:G,len:L,hi,lo,off:0,lastPh:phOf(ux,uy),members:notes.filter(n=>groupHasPh(G,n.ph))});
+  grab.ph0=grab.members.map(n=>n.ph)}
+function moveGrab(x,y){
+  const [ux,uy]=toUnit(x,y);grab.pt={x,y};
+  if(grab.what==='group'){const N=gridN(),f=phOf(ux,uy);let d=f-grab.lastPh;if(d>.5)d-=1;if(d<-.5)d+=1;grab.lastPh=f;
+    grab.acc+=d*N;grab.off=Math.min(grab.hi,Math.max(grab.lo,grab.acc));grab.group.off=grab.off;
+    grab.members.forEach((n,i)=>{n.ph=wrap1(grab.ph0[i]+grab.off/N)});return}   // húzás közben folyamatosan
+  if(grab.what==='note'){
+    let f=phOf(ux,uy);const prev=grab.note.ph;homeOf(grab.note);
+    if(Math.abs(f-prev)>.5)f=prev>.5?.999:.001;    // az „1"-en nem ugrik át: a kör tetején a szélen marad
+    grab.note.ph=Math.min(.999,Math.max(.001,f));return}   // húzás közben folyamatos; rácsra az elengedéskor
+  if(Math.hypot(ux,uy)<.12)return;     // a középpont közelében a szög túl ugrálós
+  const a=Math.atan2(uy,ux);let da=a-grab.last;
+  if(da>Math.PI)da-=Math.PI*2;if(da<-Math.PI)da+=Math.PI*2;
+  grab.last=a;grab.acc+=da;            // óramutató irányában gyorsul
+  bpm=Math.min(BPM_MAX,Math.max(BPM_MIN,Math.round(grab.b0+grab.acc/(Math.PI*2)*BPM_PER_TURN)));
+}
+
+/* ---------------- érintés / egér ----------------
+   középen: play · hangon: mozgatás (jobb klikk: törlés) · a körön üres helyen: új hang ·
+   a belső tárcsán húzva körbe: BPM · a padon kívül: a pad kijelölése */
+view.addEventListener('contextmenu',e=>e.preventDefault());
+view.addEventListener('pointerdown',e=>{
+  if(!srcW)return;const P=evPt(e),x=P.x,y=P.y;
+  if(ell){const w=rhoAt(x,y);
+    if(w<.24){togglePlay();return}
+    const n=noteAt(x,y,1.6),G=e.button===0?groupAt(x,y):null;
+    if(G){startGrab('pointer','group',x,y,G);view.setPointerCapture(e.pointerId);return}
+    if(n){if(e.button===2){removeNote(n);return}
+      if(!isOne(n)){startGrab('pointer','note',x,y,n);view.setPointerCapture(e.pointerId)}return}
+    if(onRing(x,y)&&e.button===0){const m=addNoteAt(x,y);if(m&&!isOne(m)){startGrab('pointer','note',x,y,m);view.setPointerCapture(e.pointerId)}return}
+    if(w<R-BAND/2){startGrab('pointer','bpm',x,y);view.setPointerCapture(e.pointerId);return}
+    return}                                   // mellékattintás nem veszi el a gyűrűt
+  seed={x,y};lostN=0;
+});
+view.addEventListener('pointermove',e=>{if(!grab||grab.by!=='pointer'||!ell)return;const P=evPt(e);moveGrab(P.x,P.y)});
+const endPointer=()=>{if(grab&&grab.by==='pointer')releaseGrab()};
+view.addEventListener('pointerup',endPointer);view.addEventListener('pointercancel',endPointer);
+
+/* ---------------- kézkövetés (MediaPipe) ----------------
+   Csippentés = hüvelyk- és mutatóujjhegy összeér. Amíg kéz van a padon, a
+   padkeresés szünetel (a kéz elrontaná a perem illesztését).
+   Kézfelismerés: élesben kipróbálva (felülről néző webkamera, 180°-os forgatás)
+   a MediaPipe „Right" címkéje a valódi jobb kéz. Más elrendezésnél: ?swaphands */
+const MP='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
+const SWAP=Q.has('swaphands');
+let hands=null,handPts=[],handsOnPad=false,lastVT=-1;
+const POKE_MS=350;let pokeT=0,pokeProg=0,pokeArmed=true;
+let handsTry=0;
+// A kézfelismerés külön szálon fut: egy felismerés tovább tart, mint egy képkocka, a fő
+// szálon futtatva addig állna a kamerakép is. Így a kép mindig friss, a kéz pontjai pedig
+// akkor érkeznek, amikor elkészültek. Ha a külön szál nem indul, marad a fő szál.
+const HDEL=Q.has('handgpu')?['GPU','CPU']:['CPU','GPU'];
+const HMODEL='https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
+async function makeHands(MP,HMODEL,first,second){
+  const vis=await import(MP+'/vision_bundle.mjs');
+  const fs=await vis.FilesetResolver.forVisionTasks(MP+'/wasm');
+  const opts=d=>({baseOptions:{modelAssetPath:HMODEL,delegate:d},
+    runningMode:'VIDEO',numHands:2,minHandDetectionConfidence:.5,minTrackingConfidence:.5});
+  try{return await vis.HandLandmarker.createFromOptions(fs,opts(first))}
+  catch(e){return await vis.HandLandmarker.createFromOptions(fs,opts(second))}
+}
+function workerHands(){return new Promise((ok,bad)=>{
+  const code=`let H;${makeHands};onmessage=async e=>{const m=e.data;
+    if(m.init){try{H=await makeHands(m.MP,m.HMODEL,m.first,m.second);postMessage({ready:1})}catch(x){postMessage({fail:String(x&&x.message||x)})}return}
+    const t=performance.now();let r=null;try{r=H.detectForVideo(m.bmp,m.t)}catch(x){postMessage({res:{landmarks:[]},err:String(x)});return}finally{m.bmp.close()}
+    postMessage({res:{landmarks:r.landmarks,handedness:r.handedness||r.handednesses},ms:performance.now()-t})}`;
+  const url=URL.createObjectURL(new Blob([code],{type:'text/javascript'})),w=new Worker(url);URL.revokeObjectURL(url);
+  w.onerror=e=>bad(new Error(e.message||'worker'));
+  w.onmessage=e=>{if(e.data.ready)ok(w);else{w.terminate();bad(new Error(e.data.fail||'worker'))}};
+  w.postMessage({init:1,MP,HMODEL,first:HDEL[0],second:HDEL[1]})})}
+const HW=+Q.get('hw')||640;let handW=null,handBusy=false,handRes=null,handC=null;
+async function initHands(){
+  if(hands||handW)return;
+  try{
+    try{handW=await workerHands();handBusy=false;
+      handW.onmessage=e=>{handBusy=false;handRes=e.data.res;if(e.data.ms)perf.handsWorker=(perf.handsWorker??e.data.ms)*.9+e.data.ms*.1;if(e.data.err)console.warn('kézkövetés:',e.data.err)};
+      handW.onerror=()=>{handBusy=false}}
+    catch(e){console.warn('külön szálon nem indult, marad a fő szál',e);hands=await makeHands(MP,HMODEL,...HDEL)}
+    delete $('status').dataset.err;
+  }catch(e){console.warn('kézkövetés nem indult',e);
+    // többnyire hálózati akadás (a modell ~8 MB, CDN-ről jön): magától újrapróbálja
+    const wait=Math.min(30,2**handsTry++*2);
+    $('status').dataset.err=`A kézkövetés nem töltődött be (${e.message||e.name||'hálózat'}) · újra ${wait} mp múlva`;
+    setTimeout(initHands,wait*1000)}
+}
+// a kép kicsinyítve megy át (a modell belül úgyis kis képpel dolgozik)
+function sendHandFrame(){
+  if(handBusy||src.currentTime===lastVT)return;lastVT=src.currentTime;
+  const w=Math.min(HW,srcW),h=Math.round(srcH*w/srcW);
+  if(!handC)handC=new OffscreenCanvas(w,h);if(handC.width!==w||handC.height!==h){handC.width=w;handC.height=h}
+  handC.getContext('2d').drawImage(src,0,0,w,h);const bmp=handC.transferToImageBitmap();
+  handBusy=true;handW.postMessage({bmp,t:performance.now()},[bmp]);
+}
+const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+// Csippentés: az ujjhegyek távolsága a kéz méretéhez képest (3D-ben, a mélységgel együtt).
+// Megfogni szorosan összezárt ujjakkal lehet (2 képkockán át). Fogás közben tartósabb:
+// csak akkor enged el, ha az ujjak 3 képkockán át egyértelműen szétnyíltak, és egy-egy
+// kihagyott felismerést (kéz pár képkockára „eltűnik") 0,3 mp-ig átvészel.
+const PINCH_ON=.27,PINCH_OFF=.38,PINCH_FRAMES=2,OPEN_FRAMES=3,LOST_MS=300;
+const pinchState={true:false,false:false};
+// Új hang: határozott mutatás (mutatóujj kinyújtva, középső behajlítva, hüvelyk távol)
+// fél másodpercig egy helyen a körön → oda (rácsnál a legközelebbi rácspontra) kerül egy
+// hang. Utána csak akkor ismétel, ha az ujj elmozdult onnan.
+// Törlés: nyitott, kinyújtott tenyérrel a hangokra rámenve lesöpri őket (az „1" marad).
+const SWEEP_MS=110,sweepT={};let fading=[];
+function isFlatPalm(h){if(h.pinched)return false;const P=h.pts,w=P[0],ext=(t,q)=>dist(P[t],w)>dist(P[q],w)*1.12;
+  return ext(8,6)&&ext(12,10)&&ext(16,14)&&ext(20,18)&&dist(P[4],P[17])>dist(P[5],P[17])*1.1}
+function hull(pts){const a=pts.map(p=>[p.x,p.y]).sort((p,q)=>p[0]-q[0]||p[1]-q[1]),cr=(o,p,q)=>(p[0]-o[0])*(q[1]-o[1])-(p[1]-o[1])*(q[0]-o[0]);
+  const lo=[],up=[];for(const p of a){while(lo.length>1&&cr(lo[lo.length-2],lo[lo.length-1],p)<=0)lo.pop();lo.push(p)}
+  for(const p of a.reverse()){while(up.length>1&&cr(up[up.length-2],up[up.length-1],p)<=0)up.pop();up.push(p)}
+  return lo.slice(0,-1).concat(up.slice(0,-1))}
+function inPoly(x,y,P){let c=false;for(let i=0,j=P.length-1;i<P.length;j=i++){const [xi,yi]=P[i],[xj,yj]=P[j];
+  if((yi>y)!==(yj>y)&&x<(xj-xi)*(y-yi)/(yj-yi)+xi)c=!c}return c}
+const notePx=n=>{const a=angOf(n.ph),ux=Math.cos(a)*R,uy=Math.sin(a)*R;return{x:ell.cx+ell.m11*ux+ell.m12*uy,y:ell.cy+ell.m12*ux+ell.m22*uy}};
+// Ököl: mind a négy ujjhegy a saját tövénél (csippentésnél a mutató előre áll, az nem ököl)
+function isFist(h){const P=h.pts,sz=dist(P[0],P[9])||1;return[8,12,16,20].every(k=>dist(P[k],P[k-3])<sz*.6)}
+const gridPx=i=>notePx({ph:i/gridN()});
+// Csoportosító mód: amíg az egyik kéz ökölben van, a másik kéz mutatóujjával a körön
+// végighúzva jelölöd ki a rácspontokat (a kihagyott közbülsőket is, ha gyorsan húzod).
+// Ha az ujj lejön a körről (vagy kiengeded az öklöd), a kijelölésből csoport lesz.
+let groupMode=false,gSel=new Set(),gLast=null;
+function pointingTip(h){if(h.pinched||h.ratio<.5)return null;const P=h.pts,w=P[0];
+  return dist(P[8],w)>dist(P[6],w)*1.08&&dist(P[12],w)<dist(P[10],w)*1.05?P[8]:null}
+// Mint az appban: a csoport ott kezdődik, ahol a mutatóujj belép a gyűrűbe (akár két
+// rácspont között), és folyamatosan követi az ujjat. Elengedéskor a végek a legközelebbi
+// rácspontra kerülnek, így a kész csoport rácsponttól rácspontig tart.
+let gPaint=null;   // {a0, acc, last} rácslépésben mérve (törtes)
+function finishMark(){
+  if(gPaint){const N=gridN(),from=gPaint.acc>=0?gPaint.a0:gPaint.a0+gPaint.acc,len=Math.min(Math.abs(gPaint.acc),N);
+    const i1=Math.round(from),i2=Math.max(i1,Math.round(from+len)),set=new Set();
+    for(let k=i1;k<=Math.min(i2,i1+N-1);k++)set.add(((k%N)+N)%N);
+    makeGroups(set)}
+  gPaint=null;gSel=new Set();gLast=null;gTip=null;gCur=null;gGone=0}
+// A felismerés felülről néha 1-2 képkockára elveszti az ujjat vagy az öklöt: ezért a
+// kijelölés csak akkor zárul, ha az ujj ~0,35 mp-ig nincs a körön. Közben a kihagyott
+// rácspontokat az ujj visszatérésekor kitölti, így egy húzásból egy csoport lesz.
+let gTip=null,gCur=null,gGone=0,fistRun=0,fistT=0;
+const GONE_MS=350;
+function updGroupMode(now){
+  fistRun=handPts.some(isFist)?fistRun+1:0;
+  if(fistRun>=2)fistT=now;
+  return fistT>0&&now-fistT<400}           // ököl után még 0,4 mp-ig csoport mód marad
+function markGroups(now){
+  // csoport módban elég, ha a mutatóujj ki van nyújtva (a többi ujj helyzete mindegy)
+  let tip=null,bd=BAND*.9;
+  for(const h of handPts){if(isFist(h))continue;const P=h.pts,w=P[0];
+    if(dist(P[8],w)<dist(P[6],w)*1.05)continue;
+    const d=Math.abs(rhoAt(P[8].x,P[8].y)-R);if(d<bd){bd=d;tip=P[8]}}
+  if(!tip){gTip=null;if(gPaint){if(!gGone)gGone=now;if(now-gGone>GONE_MS)finishMark()}return}
+  gGone=0;
+  gTip=gTip?{x:gTip.x+(tip.x-gTip.x)*.5,y:gTip.y+(tip.y-gTip.y)*.5}:tip;      // simítás
+  const N=gridN(),[ux,uy]=toUnit(gTip.x,gTip.y),f=phOf(ux,uy)*N;
+  if(!gPaint){gPaint={a0:f,acc:0,last:f};return}
+  let d=f-gPaint.last;if(d>N/2)d-=N;if(d<-N/2)d+=N;gPaint.last=f;
+  gPaint.acc=Math.max(-N,Math.min(N,gPaint.acc+d))}
+function sweep(now){
+  const polys=handPts.filter(isFlatPalm).map(h=>hull(h.pts));
+  // sima söprés: hangok törlése, és a lesöpört rácspontok kikerülnek a csoportokból
+  if(polys.length&&groups.length){const tk=[];for(let i=0;i<gridN();i++){const q=gridPx(i),k='g'+i;
+      if(polys.some(P=>inPoly(q.x,q.y,P))){if(!sweepT[k])sweepT[k]=now;if(now-sweepT[k]>SWEEP_MS)tk.push(i)}else delete sweepT[k]}
+    if(tk.length)carveOut(tk)}
+  for(const n of[...notes]){if(isOne(n))continue;const q=notePx(n);
+    if(polys.some(P=>inPoly(q.x,q.y,P))){if(!sweepT[n.id])sweepT[n.id]=now;
+      if(now-sweepT[n.id]>SWEEP_MS){removeNote(n);fading.push({ph:n.ph,t:now});delete sweepT[n.id]}}
+    else delete sweepT[n.id]}
+  return polys.length>0}
+const TAP_MS=500;let tapT=0,tapProg=0,tapPh=null,tapArmed=true,tapDel=false;
+// A tempó-gomb a belső tárcsa: ott lehet megfogni, és ha a csippentés kicsúszik róla, elengedi.
+const bpmZone=()=>R-BAND/2,bpmLeave=()=>R-BAND/2+.06;
+const pinchRun={true:0,false:0};
+const dist3=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y,(a.z||0)-(b.z||0));
+function trackHands(){
+  if(!src||!src.videoWidth)return;
+  let res;
+  if(handW){sendHandFrame();res=handRes;handRes=null;if(!res)return}
+  else{if(!hands||src.currentTime===lastVT)return;lastVT=src.currentTime;res=hands.detectForVideo(src,performance.now())}
+  const hd=res.handedness||res.handednesses||[];
+  // normalizált videó-koordináta → (forgatott) forráskép-pixel
+  const toSrc=l=>rot?{x:(1-l.x)*srcW,y:(1-l.y)*srcH}:{x:l.x*srcW,y:l.y*srcH};
+  const prev=handPts;
+  handPts=(res.landmarks||[]).map((lm,i)=>{
+    // felülről nézve a mélység (z) zajos: a 3D és a képi (2D) arányból a kisebbiket vesszük
+    const P=lm.map(toSrc),r2=dist(P[4],P[8])/(dist(P[0],P[9])||1e-3);
+    const ratio=Math.min(dist3(lm[4],lm[8])/(dist3(lm[0],lm[9])||1e-3),r2);
+    const lab=hd[i]&&hd[i][0]?hd[i][0].categoryName:'';
+    const right=(lab==='Right')!==SWAP;
+    let p=toSrc({x:(lm[4].x+lm[8].x)/2,y:(lm[4].y+lm[8].y)/2});
+    // simítás az előző képkocka azonos oldali kezéhez
+    const o=prev.find(q=>q.right===right);
+    if(o)p={x:o.pinchPt.x+(p.x-o.pinchPt.x)*.55,y:o.pinchPt.y+(p.y-o.pinchPt.y)*.55};
+    // összezárás után „csippentett" marad, amíg az ujjak egyértelműen szét nem nyílnak —
+    // így ha üres helyen csippentesz és rácsúszol egy hangra, azt is megfogja
+    pinchRun[right]=ratio<PINCH_ON?pinchRun[right]+1:0;
+    if(pinchRun[right]>=PINCH_FRAMES)pinchState[right]=true;else if(ratio>PINCH_OFF)pinchState[right]=false;
+    return{pts:P,pinchPt:p,ratio,right,pinched:pinchState[right]}});
+  for(const side of[true,false])if(!handPts.some(h=>h.right===side)){pinchRun[side]=0;pinchState[side]=false}
+  handsOnPad=!!ell&&handPts.some(h=>h.pts.some(p=>rhoAt(p.x,p.y)<1.15));
+  if(!ell){if(grab)releaseGrab();return}
+  if(grab&&grab.by==='hand'){
+    // a fogó kéz: a legutóbbi fogásponthoz legközelebbi (a J/B címke néha felcserélődik)
+    const now=performance.now();let h=null,bd=ell.r*.35;
+    for(const q of handPts){const d=dist(q.pinchPt,grab.pt);if(d<bd){bd=d;h=q}}
+    if(!h){if(!grab.lostT)grab.lostT=now;if(now-grab.lostT>LOST_MS)releaseGrab();return}
+    grab.lostT=0;grab.openN=h.ratio>PINCH_OFF?grab.openN+1:0;
+    if(grab.openN>=OPEN_FRAMES){releaseGrab();return}
+    h.pinched=true;
+    // a tempót csak a tárcsán lehet tekerni: ha a csippentés lecsúszik róla, elenged
+    if(grab.what==='bpm'&&rhoAt(h.pinchPt.x,h.pinchPt.y)>bpmLeave()){grab=null;return}
+    moveGrab(h.pinchPt.x,h.pinchPt.y);return}
+  if(grab){pokeT=0;pokeProg=0;tapT=0;tapProg=0;return}
+  groupMode=updGroupMode(performance.now());
+  if(groupMode){markGroups(performance.now());pokeT=0;pokeProg=0;tapPh=null;tapProg=0;return}
+  if(gPaint)finishMark();
+  if(sweep(performance.now())){tapPh=null;tapProg=0}
+  // play/szünet: a jobb kéz kinyújtott mutatóujja rövid ideig a középső gombon
+  // (a kamera nem látja az érintést, ezért egy rövid „rajta tartás" a bökés)
+  const rh=handPts.find(h=>h.right&&!h.pinched),now=performance.now();
+  const tipRho=rh&&dist(rh.pts[8],rh.pts[0])>dist(rh.pts[6],rh.pts[0])?rhoAt(rh.pts[8].x,rh.pts[8].y):9;
+  if(tipRho<.2){
+    if(pokeArmed){if(!pokeT)pokeT=now;pokeProg=Math.min(1,(now-pokeT)/POKE_MS);
+      if(pokeProg>=1){togglePlay();pokeArmed=false;pokeT=0;pokeProg=0}}}
+  else{pokeT=0;pokeProg=0;if(tipRho>.3)pokeArmed=true}   // újra csak akkor bök, ha előbb elhúztad az ujjad
+  // új hang / törlés mutatással
+  let tip=null;
+  for(const h of handPts){const t=pointingTip(h);if(t&&onRing(t.x,t.y)){tip=t;break}}
+  if(tip){const ph=targetPh(tip.x,tip.y),same=tapPh!==null&&Math.abs(((ph-tapPh+1.5)%1)-.5)<(snap?1e-6:.02);
+    if(tapArmed){
+      if(!same){tapPh=ph;tapT=now}
+      tapDel=false;
+      tapProg=(snap&&ph<1e-6)||noteAtPh(ph)?0:Math.min(1,(now-tapT)/TAP_MS);   // ahol már van hang, oda nem tesz
+      if(tapProg>=1){addNoteAt(tip.x,tip.y);tapArmed=false;tapProg=0}}
+    else if(!same){tapArmed=true;tapPh=null}}
+  else{tapPh=null;tapProg=0;tapArmed=true}
+  for(const h of handPts){if(!h.pinched)continue;const p=h.pinchPt;
+    const G=groupAt(p.x,p.y);
+    if(G){startGrab('hand','group',p.x,p.y,G);grab.right=h.right;return}
+    const n=noteAt(p.x,p.y,2.6);
+    if(n&&!isOne(n)){startGrab('hand','note',p.x,p.y,n);grab.right=h.right;return}
+    if(h.right&&rhoAt(p.x,p.y)<bpmZone()){startGrab('hand','bpm',p.x,p.y);grab.right=h.right;return}}
+}
+
+/* ---------------- a ritmuskör (egység = a pad sugara) ---------------- */
+const DIAL_OUT=.9,R=DIAL_OUT/1.235,BAND=R*.47,NR=.125;
+const SUB_NAME={1:'NEGYED',2:'NYOLCAD',3:'TRIOLA',4:'TIZENHATOD',6:'SZEXTOLA'};
+function drawDial(px){ // px: egy képernyőpixel egységben
+  const N=gridN();
+  // belső tárcsa + sugaras textúra
+  ctx.fillStyle='rgba(255,255,255,.07)';ctx.beginPath();ctx.arc(0,0,R-BAND*.55,0,Math.PI*2);ctx.fill();
+  ctx.lineWidth=1.2*px;ctx.strokeStyle='rgba(255,255,255,.15)';ctx.beginPath();
+  for(let i=0;i<200;i++){const a=i*Math.PI*2/200,c=Math.cos(a),s=Math.sin(a);ctx.moveTo(c*R*.30,s*R*.30);ctx.lineTo(c*R*.66,s*R*.66)}
+  ctx.stroke();
+  // külső sáv, a rácspontokon kivágott körökkel és vékony fehér körvonallal (mint az appban)
+  const gr=Math.min(NR,Math.PI*R/N*.62),gp=i=>{const a=angOf(i/N);return[Math.cos(a)*R,Math.sin(a)*R]};
+  // jelölő: a negyedeken kifelé mutató csúcsú csepp (mint az appban), a többi rácsponton kör
+  const isBeatI=i=>i%subdiv===0;
+  const markPath=i=>{const a=angOf(i/N),[x,y]=gp(i);
+    if(isBeatI(i)){const d=gr*1.5,phi=Math.acos(1/1.5);
+      ctx.moveTo(x+Math.cos(a+phi)*gr,y+Math.sin(a+phi)*gr);ctx.arc(x,y,gr,a+phi,a-phi);
+      ctx.lineTo(x+Math.cos(a)*d,y+Math.sin(a)*d);ctx.closePath()}
+    else{ctx.moveTo(x+gr,y);ctx.arc(x,y,gr,0,Math.PI*2)}};
+  ctx.beginPath();ctx.arc(0,0,R+BAND/2,0,Math.PI*2);ctx.arc(0,0,R-BAND/2,0,Math.PI*2,true);
+  for(let i=0;i<N;i++)markPath(i);
+  ctx.fillStyle='rgba(255,255,255,.11)';ctx.fill('evenodd');
+  ctx.lineWidth=1.6*px;ctx.strokeStyle=`rgba(255,255,255,${snap?.6:.3})`;ctx.beginPath();
+  for(let i=0;i<N;i++)markPath(i);
+  ctx.stroke();
+  // --- csoportok: telt, sötét hüvely fehér körvonallal (az app „Metrum" témája) ---
+  const nr=Math.min(NR,Math.PI*R/Math.max(4,notes.length)*.75),capH=Math.max(BAND*.42,nr+5*px);
+  const phNow=playing&&ac?headPhase():null,liveG=phNow!==null?groups.find(g=>groupHasPh(g,Math.floor(phNow*N)/N)):null;
+  const capPath=(a1,a2,h)=>{ctx.beginPath();ctx.arc(0,0,R+h,a1,a2);ctx.arc(Math.cos(a2)*R,Math.sin(a2)*R,h,a2,a2+Math.PI);
+    ctx.arc(0,0,R-h,a2,a1,true);ctx.arc(Math.cos(a1)*R,Math.sin(a1)*R,h,a1+Math.PI,a1+Math.PI*2);ctx.closePath()};
+  const gOff=g=>{let o=g.off||0;if(g.gl){const t=(performance.now()-g.gl.t0)/120;if(t>=1)g.gl=null;else o+=g.gl.from*Math.pow(1-t,3)}return o};
+  const geo=groups.map(g=>{const idx=gIdx(g),a1=angOf((idx[0]+gOff(g))/N);return{g,idx,full:idx.length>=N,a1,a2:a1+(idx.length-1)*Math.PI*2/N,h:Infinity}});
+  // két szomszédos hüvely vége nem csúszhat egymásra: ott mindkettő épp annyira vékonyodik
+  for(const A of geo)for(const B of geo){if(A===B||A.full||B.full)continue;
+    if(((A.idx[A.idx.length-1]+1)%N)===B.idx[0]){const lim=Math.max(6*px,(2*R*Math.sin(Math.PI/N)-3*px)/2);A.h=Math.min(A.h,lim);B.h=Math.min(B.h,lim)}}
+  for(const G of geo){const live=G.g===liveG,born=G.g.born?Math.min(1,(performance.now()-G.g.born)/220):1,ch=Math.min((live?capH*1.06:capH)*(.85+.15*born),G.h);
+    ctx.lineWidth=(live?2.4:2)*px;ctx.strokeStyle=`rgba(255,255,255,${(live?.7:.42)*born})`;ctx.fillStyle=`rgba(37,55,63,${.96*born})`;
+    if(G.full){ctx.beginPath();ctx.arc(0,0,R+ch,0,Math.PI*2);ctx.arc(0,0,R-ch,0,Math.PI*2,true);ctx.fill();
+      ctx.beginPath();ctx.arc(0,0,R+ch,0,Math.PI*2);ctx.stroke();ctx.beginPath();ctx.arc(0,0,R-ch,0,Math.PI*2);ctx.stroke()}
+    else{capPath(G.a1,G.a2,ch);ctx.fill();ctx.stroke()}
+    G.ch=ch;G.live=live}
+  // kijelölés közben: előnézet (mint az appban festéskor)
+  if(gPaint){const from=gPaint.acc>=0?gPaint.a0:gPaint.a0+gPaint.acc,len=Math.min(Math.abs(gPaint.acc),N);
+    ctx.lineWidth=1.4*px;ctx.strokeStyle=`rgba(${INK},.55)`;ctx.fillStyle='rgba(255,255,255,.34)';
+    if(len>=N-1e-6){ctx.beginPath();ctx.arc(0,0,R+capH,0,Math.PI*2);ctx.arc(0,0,R-capH,0,Math.PI*2,true);ctx.fill()}
+    else{const a1=angOf(from/N);capPath(a1,a1+len*Math.PI*2/N,capH);ctx.fill();ctx.stroke()}}
+  // a hüvelyen belül a rácshelyek halvány gyűrűként visszajönnek
+  {const inG=new Set();for(const G of geo)G.idx.forEach(i=>inG.add(i));
+    ctx.lineWidth=2*px;ctx.strokeStyle='rgba(255,255,255,.16)';
+    for(const i of inG){const [x,y]=gp(i);ctx.beginPath();ctx.arc(x,y,gr,0,Math.PI*2);ctx.stroke()}}
+  // lejátszás: a fej mögötti bordázott csóva
+  let head=null;
+  if(playing&&ac){const ph=headPhase();head=-Math.PI/2+ph*Math.PI*2;
+    const hairs=240,step=Math.PI*2/hairs,r1=R-BAND*.46,r2=R+BAND*.46,TR=Math.PI*.42,BK=12;
+    ctx.lineWidth=1.6*px;
+    for(let b=0;b<BK;b++){const t0b=b/BK,t1b=(b+1)/BK;ctx.beginPath();
+      for(let i=0;i<hairs;i++){let d=head-i*step;d=((d%(Math.PI*2))+Math.PI*2)%(Math.PI*2);const t=d/TR;
+        if(t<t0b||t>=t1b)continue;const a=i*step;
+        ctx.moveTo(Math.cos(a)*r1,Math.sin(a)*r1);ctx.lineTo(Math.cos(a)*r2,Math.sin(a)*r2)}
+      ctx.strokeStyle=`rgba(${INK},${(.95*Math.pow(1-(t0b+t1b)/2,1.7)).toFixed(3)})`;ctx.stroke()}}
+  // rácson kívüli hang: halvány ív a legközelebbi rácsponttól (mint az appban)
+  ctx.lineCap='round';ctx.lineWidth=BAND*.34;
+  // (a kiinduló rácsponttól, ahová eredetileg tettük — félúton túl sem ugrik át a következőre)
+  for(const n of notes){if(grab&&grab.what==='group'&&grab.members.includes(n))continue;
+    const g=homeOf(n);let d=n.ph-g;d-=Math.round(d);if(Math.abs(d)<.002)continue;
+    ctx.strokeStyle=`rgba(${INK},${grab&&grab.note===n?.24:.14})`;ctx.beginPath();
+    ctx.arc(0,0,R,angOf(g),angOf(g+d),d<0);ctx.stroke()}
+  ctx.lineCap='butt';
+  // mutatás: hova kerül (vagy mi törlődik) — kitöltődő gyűrű
+  if(tapProg>0&&tapPh!==null){const a=angOf(tapPh),x=Math.cos(a)*R,y=Math.sin(a)*R,col=tapDel?'255,110,110':INK;
+    if(!tapDel){ctx.fillStyle=`rgba(${INK},${.18+.3*tapProg})`;ctx.beginPath();ctx.arc(x,y,NR*.85,0,Math.PI*2);ctx.fill()}
+    ctx.lineWidth=.02;ctx.lineCap='round';ctx.strokeStyle=`rgb(${col})`;ctx.beginPath();
+    ctx.arc(x,y,NR*1.3,-Math.PI/2,-Math.PI/2+tapProg*Math.PI*2);ctx.stroke();ctx.lineCap='butt'}
+  // lesöpört hangok: gyorsan összezsugorodnak
+  {const t0=performance.now();fading=fading.filter(f=>t0-f.t<260);
+    for(const f of fading){const k=1-(t0-f.t)/260,a=angOf(f.ph);ctx.fillStyle=`rgba(${INK},${.9*k})`;
+      ctx.beginPath();ctx.arc(Math.cos(a)*R,Math.sin(a)*R,NR*k,0,Math.PI*2);ctx.fill()}}
+  // hangok (csoportosító módban halványulnak, mint az appban; vékony sötét kerettel)
+  const now=performance.now(),dimA=groupMode?.34:.97;
+  for(const n of notes){const a=angOf(dispPh(n)),t=(now-(hits[n.id]??-1e9))/220,g=grab&&grab.note===n;
+    const pulse=(t>=0&&t<1?1+.3*(1-t)*(1-t):1)*(g?1.12:1);
+    ctx.beginPath();ctx.fillStyle=`rgba(${INK},${dimA})`;ctx.arc(Math.cos(a)*R,Math.sin(a)*R,nr*pulse,0,Math.PI*2);ctx.fill();
+    ctx.lineWidth=1.4*px;ctx.strokeStyle='rgba(20,20,19,1)';ctx.stroke();
+    if(g){ctx.lineWidth=2.5*px;ctx.strokeStyle='#fff';ctx.stroke()}}
+  // a negyedek cseppje a HANGOK UTÁN is kap egy fehér körvonalat (mint az appban):
+  // így a ráültetett hang körül is kivehető marad, hol a negyed
+  ctx.lineWidth=1.6*px;ctx.strokeStyle='rgba(255,255,255,.62)';ctx.beginPath();
+  for(let i=0;i<N;i+=subdiv)markPath(i);
+  ctx.stroke();
+  // csoportok darabszáma: a hüvely közepénél, befelé, a vonaltól eltartva
+  ctx.textAlign='center';ctx.textBaseline='middle';
+  for(const G of geo){const mid=G.full?angOf(0):(G.a1+G.a2)/2,lr=R-G.ch-14*px;
+    ctx.save();ctx.translate(Math.cos(mid)*lr,Math.sin(mid)*lr);ctx.scale(px,px);
+    ctx.font=`900 ${Math.round(15*(G.live?1.06:1))}px Montserrat, sans-serif`;ctx.fillStyle='rgba(255,255,255,.85)';ctx.fillText(String(G.idx.length),0,0);ctx.restore()}
+  // közép: play/szünet gomb + BPM
+  ctx.fillStyle='rgba(18,18,18,.9)';ctx.beginPath();ctx.arc(0,0,.2,0,Math.PI*2);ctx.fill();
+  if(pokeProg>0){ctx.lineWidth=.022;ctx.lineCap='round';ctx.strokeStyle=`rgb(${INK})`;ctx.beginPath();
+    ctx.arc(0,0,.22,-Math.PI/2,-Math.PI/2+pokeProg*Math.PI*2);ctx.stroke();ctx.lineCap='butt'}
+  ctx.fillStyle='#fff';
+  if(playing){const bw=.032,bh=.13;rr(-.052,-bh/2,bw,bh,bw/2);rr(.02,-bh/2,bw,bh,bw/2)}
+  else{ctx.beginPath();ctx.moveTo(-.035,-.065);ctx.lineTo(.065,0);ctx.lineTo(-.035,.065);ctx.closePath();ctx.fill()}
+  ctx.save();ctx.scale(.001,.001);ctx.textAlign='center';ctx.textBaseline='middle';
+  const bg=grab&&grab.what==='bpm';ctx.fillStyle=bg?`rgb(${INK})`:'rgba(255,255,255,.42)';ctx.font=`900 ${bg?130:115}px Montserrat, sans-serif`;ctx.fillText(String(bpm),0,300);
+  ctx.font='600 42px Montserrat, sans-serif';ctx.fillText('BPM',0,385);
+  // fent: ütem és beosztás — mozgatás közben a hang helye az ütésen belül (%)
+  if(grab&&grab.what==='note'){const b=grab.note.ph*meter,pct=Math.round((b-Math.floor(b))*100);
+    ctx.fillStyle=`rgb(${INK})`;ctx.font='900 64px Montserrat, sans-serif';ctx.fillText(pct+'%',0,-300);
+    ctx.font='700 34px Montserrat, sans-serif';ctx.fillText(meter>1?(Math.floor(b)+1)+'. ÜTÉS':'AZ ÜTÉSBEN',0,-365)}
+  else if(groupMode){ctx.fillStyle=`rgb(${INK})`;ctx.font='900 46px Montserrat, sans-serif';ctx.fillText('CSOPORT',0,-300);
+    ctx.font='700 30px Montserrat, sans-serif';ctx.fillText('HÚZD VÉGIG A MUTATÓUJJAD',0,-360)}
+  else{ctx.fillStyle='rgba(255,255,255,.55)';ctx.font='900 64px Montserrat, sans-serif';ctx.fillText(meter+'/4',0,-300);
+    ctx.font='700 34px Montserrat, sans-serif';ctx.fillText(SUB_NAME[subdiv]+(snap?'':' · SZABAD'),0,-365)}
+  ctx.restore();
+}
+function rr(x,y,w,h,r){ctx.beginPath();ctx.roundRect?ctx.roundRect(x,y,w,h,r):ctx.rect(x,y,w,h);ctx.fill()}
+
+/* ---------------- a kéz a kör előtt ----------------
+   A kéz körvonalát a felismert pontokból rajzoljuk ki (ujjak vastag vonalként, tenyér,
+   csukló és az alkar egy darabja), lágy széllel; ezen a formán belül a kamera képét
+   a kör FÖLÉ tesszük vissza — így a kezed eltakarja a hangokat, nem fordítva. */
+const hc=document.createElement('canvas'),hcx=hc.getContext('2d');
+const hs=document.createElement('canvas'),hsx=hs.getContext('2d'),HSK=.25;   // a kézforma negyed méretben: a felnagyítás adja a lágy szélt (olcsóbb, mint az elmosás)
+let handFront=localStorage.getItem('padHandFront')!=='0';
+function drawHandsOver(f){
+  if(!handFront||!handPts.length)return;
+  const w=Math.round(W*dpr),h=Math.round(H*dpr);if(hc.width!==w||hc.height!==h){hc.width=w;hc.height=h}
+  const sw=Math.ceil(w*HSK),shh=Math.ceil(h*HSK);if(hs.width!==sw||hs.height!==shh){hs.width=sw;hs.height=shh}
+  let c=hsx;c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,sw,shh);c.setTransform(dpr*HSK,0,0,dpr*HSK,0,0);
+  const S=q=>({x:f.ox+q.x*f.sc,y:f.oy+q.y*f.sc});
+  c.fillStyle=c.strokeStyle='#fff';c.lineCap=c.lineJoin='round';
+  for(const hd of handPts){const P=hd.pts.map(S),sz=Math.hypot(P[0].x-P[9].x,P[0].y-P[9].y);
+    // tenyér
+    c.beginPath();[0,1,2,5,9,13,17].forEach((i,k)=>k?c.lineTo(P[i].x,P[i].y):c.moveTo(P[i].x,P[i].y));c.closePath();
+    c.lineWidth=sz*.3;c.fill();c.stroke();
+    // ujjak
+    for(const [ch,wd] of[[[1,2,3,4],.27],[[5,6,7,8],.24],[[9,10,11,12],.25],[[13,14,15,16],.23],[[17,18,19,20],.2]]){
+      c.lineWidth=sz*wd;c.beginPath();ch.forEach((i,k)=>k?c.lineTo(P[i].x,P[i].y):c.moveTo(P[i].x,P[i].y));c.stroke()}
+    // csukló + alkar: a tenyérrel ellentétes irányba, a kép széléig
+    const dx=P[0].x-P[9].x,dy=P[0].y-P[9].y,L=Math.hypot(dx,dy)||1,ex=P[0].x+dx/L*sz*6,ey=P[0].y+dy/L*sz*6;
+    c.lineWidth=sz*.85;c.beginPath();c.moveTo(P[0].x,P[0].y);c.lineTo(ex,ey);c.stroke()}
+  c=hcx;c.setTransform(1,0,0,1,0,0);c.globalCompositeOperation='copy';c.imageSmoothingEnabled=true;c.imageSmoothingQuality='low';c.drawImage(hs,0,0,sw/HSK,shh/HSK);
+  c.setTransform(dpr,0,0,dpr,0,0);c.globalCompositeOperation='source-in';
+  drawSrc(c,f.ox,f.oy,srcW*f.sc,srcH*f.sc);
+  ctx.setTransform(1,0,0,1,0,0);ctx.drawImage(hc,0,0);
+}
+// Takarás menü: Kéz / Dobverő külön kapcsolható
+function occUI(){$('bHand').classList.toggle('on',handFront);$('bStick').classList.toggle('on',stickFront);
+  $('bOcc').classList.toggle('on',handFront||stickFront);
+  $('bOcc').textContent='Takarás: '+(handFront&&stickFront?'kéz+verő':handFront?'kéz':stickFront?'verő':'ki')+' ▴'}
+occUI();
+$('bOcc').onclick=e=>{e.stopPropagation();$('occW').classList.toggle('open')};
+document.addEventListener('pointerdown',e=>{if(!$('occW').contains(e.target))$('occW').classList.remove('open')});
+$('bHand').onclick=()=>{handFront=!handFront;localStorage.setItem('padHandFront',handFront?'1':'0');occUI()};
+$('bStick').onclick=()=>{stickFront=!stickFront;localStorage.setItem('padStickFront',stickFront?'1':'0');occUI()};
+
+/* ---------------- jelenet kirajzolása (képernyőre vagy a felvételi vászonra) ---------------- */
+function renderScene(){
+  const f=fit();
+  ctx.setTransform(dpr,0,0,dpr,0,0);ctx.fillStyle='#000';ctx.fillRect(0,0,W,H);
+  drawSrc(ctx,f.ox,f.oy,srcW*f.sc,srcH*f.sc);
+  if(ell){
+    const s=f.sc*dpr;
+    ctx.setTransform(ell.m11*s,ell.m12*s,ell.m12*s,ell.m22*s,(f.ox+ell.cx*f.sc)*dpr,(f.oy+ell.cy*f.sc)*dpr);
+    ctx.imageSmoothingEnabled=true;
+    if(hasMask)ctx.drawImage(maskImg,-1,-1,2,2);
+    // a verő a logó-takarás fölött mindig látszik, a kör fölött csak ha be van kapcsolva
+    // (a bőr is világos és meleg: a kezet is ez a réteg vágja ki késés nélkül, a felismert
+    // pontokból rajzolt kézforma csak az árnyékos részeit egészíti ki)
+    const over=stickFront||(handFront&&handsOnPad),st=over||handsOnPad?stickLayer():null;
+    if(st&&!over)ctx.drawImage(st,-1,-1,2,2);
+    ctx.save();drawDial(1/(ell.r*f.sc));ctx.restore();
+    if(st&&over)ctx.drawImage(st,-1,-1,2,2);
+    if(DEBUG){ctx.lineWidth=2/(ell.r*f.sc);ctx.strokeStyle='rgba(255,80,200,.9)';ctx.beginPath();ctx.arc(0,0,1,0,Math.PI*2);ctx.stroke()}
+  }
+  drawHandsOver(f);
+  // kéz-visszajelzés: ujjhegyek + csippentési pont
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  for(const h of handPts){
+    for(const i of[4,8]){const q=h.pts[i];ctx.beginPath();ctx.fillStyle='rgba(255,255,255,.8)';
+      ctx.arc(f.ox+q.x*f.sc,f.oy+q.y*f.sc,3.5,0,Math.PI*2);ctx.fill()}
+    const q=h.pinchPt,pin=h.pinched;ctx.beginPath();
+    ctx.arc(f.ox+q.x*f.sc,f.oy+q.y*f.sc,pin?9:13,0,Math.PI*2);
+    if(pin){ctx.fillStyle=`rgba(${INK},.95)`;ctx.fill()}else{ctx.lineWidth=2;ctx.strokeStyle='rgba(255,255,255,.85)';ctx.stroke()}
+    // melyik kéznek látja (J/B) — ha fordítva van: ?swaphands (a felvételre nem kerül rá)
+    if(!clean){ctx.font='800 12px Montserrat, sans-serif';ctx.fillStyle='rgba(255,255,255,.9)';ctx.textAlign='center';ctx.textBaseline='middle';
+    ctx.fillText(h.right?'J':'B',f.ox+q.x*f.sc,f.oy+q.y*f.sc-24)}}
+  if(DEBUG&&dbg){ctx.setTransform(dpr,0,0,dpr,0,0);
+    for(const p of dbg){ctx.fillStyle=p[2]?'#3f6':'#f33';
+      ctx.fillRect(f.ox+p[0]*f.sc-2,f.oy+p[1]*f.sc-2,4,4)}}
+}
+
+/* ---------------- képarány + tiszta nézet (képernyőfelvevőhöz) ----------------
+   A felvételt egy külső képernyőfelvevő készíti (Xbox Game Bar, OBS…): az külön, hardveresen
+   kódol, és azt rögzíti, amit látsz és hallasz. Az app dolga csak a tiszta kép:
+   – képarány: 16:9 vagy 9:16 keret, a webkamera képe kitöltve (a kereten kívül fekete);
+   – tiszta nézet (H gomb vagy billentyű): eltűnik minden gomb, felirat és a kurzor;
+     H vagy Esc hozza vissza. Tipp: a böngésző legyen teljes képernyőn (F11). */
+const OUT={'16:9':[1920,1080],'9:16':[1080,1920]};
+let fmt='',box=null,clean=false;
+function evPt(e){
+  const f=fit(),bx=box?box.x:0,by=box?box.y:0;return{x:(e.clientX-bx-f.ox)/f.sc,y:(e.clientY-by-f.oy)/f.sc};
+}
+function setFmt(v){fmt=v;$('fmt').value=v;localStorage.setItem('padFmt',v);resize()}
+$('fmt').onchange=e=>setFmt(e.target.value);
+{const v=localStorage.getItem('padFmt');if(v&&OUT[v])fmt=v,$('fmt').value=v}
+function hint(t,ms=2500){const h=$('hint');h.textContent=t;h.classList.add('on');clearTimeout(hint.t);hint.t=setTimeout(()=>h.classList.remove('on'),ms)}
+function setClean(on){clean=on;document.body.classList.toggle('clean',on);
+  if(on)hint('Tiszta nézet · H vagy Esc: vissza',1800);else $('hint').classList.remove('on')}
+$('bClean').onclick=()=>setClean(true);
+addEventListener('keydown',e=>{if(e.target.closest&&e.target.closest('select,input'))return;
+  if(e.key==='h'||e.key==='H')setClean(!clean);else if(e.key==='Escape'&&clean)setClean(false)});
+
+/* ---------------- fő ciklus ---------------- */
+let fc=0,fps=30,lastFT=0;
+// szakaszonkénti időmérés (ms, mozgóátlag) — window.__pad.perf
+const perf={};function timed(k,fn){const t=performance.now();fn();const e=performance.now()-t;perf[k]=(perf[k]??e)*.95+e*.05}
+function frame(){
+  requestAnimationFrame(frame);
+  // 60 fps bőven elég a 30 fps-es kamerához; 90–144 Hz-es kijelzőn a többi csak a gépet fogná
+  {const n=performance.now();if(n-lastFT<13)return}
+  srcSize();if(!srcW)return;
+  timed('hands',trackHands);
+  fc++;{const n=performance.now();if(lastFT)fps=fps*.95+(1000/Math.max(1,n-lastFT))*.05;lastFT=n}
+  // a pad keresése és a maszk kiolvasása drága (CPU-ra másolt kamerakép): ha már megvan a pad, ritkábban
+  if(trackDue(performance.now()))timed('track',track);
+  if(ell&&maskDue(performance.now()))timed('mask',requestMask);
+  timed('render',renderScene);
+  $('status').textContent=$('status').dataset.err?$('status').dataset.err:grab?(grab.what==='bpm'?'Tempó: '+bpm+' BPM':grab.what==='group'?'Csoport mozgatása':'Hang mozgatása'):!ell?(seed?'Keresem… (koppints a padra, ha nem találja)':'Keresem a padot…')
+    :locked?'Rögzítve':hands||handW?'Mutatóujj ½ mp a körön: új hang · Nyitott tenyérrel lesöpörve: törlés · Ököl + a másik mutatóujjal végighúzva: csoport · Csippentés csoporton: csoport mozgatása · Csippents egy hangra: mozgatás · Jobb kéz csippentve a közepén tekerve: tempó · Jobb mutató a play-en: indítás':'Pad megvan · koppints középre a lejátszáshoz';
+}
+// hibakereséshez
+window.__pad={perf,get fps(){return fps},get grab(){return grab},fake(h){handPts=h},sweep(){return sweep(performance.now())},get mask(){return{hasMask,padBase}},get notes(){return notes},get groups(){return groups},get dbg(){return dbg},get steady(){return steadyN},makeGroups,mark(){const t=performance.now();groupMode=updGroupMode(t);if(groupMode)markGroups(t);else finishMark();return gPaint&&{a0:gPaint.a0,acc:gPaint.acc}},finish:finishMark,get hands(){return hands},get ell(){return ell},initHands,startGrab,get hands2(){return handPts},get hop(){return handsOnPad}};
+})();
+</script>
+</body>
+</html>
