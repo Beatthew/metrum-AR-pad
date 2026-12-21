@@ -990,7 +990,11 @@ function drawDial(px){ // px: egy képernyőpixel egységben
   // fent: ütem és beosztás — mozgatás közben a hang helye az ütésen belül (%)
   // páros felosztásnál a felütés (páratlan rácspont) eltolása swing-arány, mint az appban:
   // a hang helye a két rácslépésnyi párban (50 % = egyenes, 66 % = triola)
-  if(grab&&grab.what==='note'){const n=grab.note,N=gridN(),k=Math.round(homeOf(n)*N)%N;let pct,lab;
+  // 1/4 + nyolcad (a swing-gyakorló alaphelyzet): fent mindig a felütés swing-aránya áll
+  const swingOnly=meter===1&&subdiv===2,off=swingOnly&&!(grab&&grab.what==='note')&&notes.find(n=>Math.round(homeOf(n)*2)%2===1);
+  if(swingOnly&&!(grab&&grab.what==='note')){ctx.fillStyle=`rgb(${INK})`;ctx.font='900 64px Montserrat, sans-serif';
+    ctx.fillText(off?Math.round(wrap1(off.ph)*100)+'%':'—',0,-300);ctx.font='700 34px Montserrat, sans-serif';ctx.fillText('SWING',0,-365)}
+  else if(grab&&grab.what==='note'){const n=grab.note,N=gridN(),k=Math.round(homeOf(n)*N)%N;let pct,lab;
     if(subdiv%2===0&&k%2===1){let d=n.ph-(k-1)/N;d-=Math.floor(d);pct=Math.round(d*N/2*100);lab='SWING'}
     else{const b=n.ph*meter;pct=Math.round((b-Math.floor(b))*100);lab=meter>1?'BEAT '+(Math.floor(b)+1):'IN THE BEAT'}
     ctx.fillStyle=`rgb(${INK})`;ctx.font='900 64px Montserrat, sans-serif';ctx.fillText(pct+'%',0,-300);
