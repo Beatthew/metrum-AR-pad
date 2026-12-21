@@ -686,7 +686,9 @@ let handsTry=0;
 // szálon futtatva addig állna a kamerakép is. Így a kép mindig friss, a kéz pontjai pedig
 // akkor érkeznek, amikor elkészültek. Ha a külön szál nem indul, marad a fő szál.
 const HDEL=Q.has('handgpu')||MOBILE&&!Q.has('handcpu')?['GPU','CPU']:['CPU','GPU'];
-const HMODEL='https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
+// a modell a saját oldalról jön (gyorsabb, gyorsítótárazott); ha onnan nem jönne, a Google tárhelyéről
+const HMODEL_CDN='https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
+let HMODEL=new URL('hand_landmarker.task',location.href).href;
 async function makeHands(MP,HMODEL,first,second){
   const vis=await import(MP+'/vision_bundle.mjs');
   const fs=await vis.FilesetResolver.forVisionTasks(MP+'/wasm');
@@ -717,6 +719,7 @@ async function loadHands(){
     delete $('status').dataset.err;
   }catch(e){console.warn('kézkövetés nem indult',e);
     // többnyire hálózati akadás (a modell ~8 MB, CDN-ről jön): magától újrapróbálja
+    if(HMODEL!==HMODEL_CDN){HMODEL=HMODEL_CDN;setTimeout(initHands,50);return}
     const wait=Math.min(30,2**handsTry++*2);
     $('status').dataset.err=`Hand tracking did not load (${e.message||e.name||'network'}) · retrying in ${wait} s`;
     setTimeout(initHands,wait*1000+50)}
@@ -1114,7 +1117,7 @@ function frame(){
 // hibakereséshez
 // a kézfelismerő (~8 MB) már az oldal megnyitásakor töltődik, nem csak a kamera indításakor
 initHands();
-window.__pad={MOBILE,perf,get fps(){return fps},get grab(){return grab},fake(h){handPts=h},sweep(){return sweep(performance.now())},get mask(){return{hasMask,padBase}},get notes(){return notes},get groups(){return groups},get dbg(){return dbg},get steady(){return steadyN},makeGroups,mark(){const t=performance.now();groupMode=updGroupMode(t);if(groupMode)markGroups(t);else finishMark();return gPaint&&{a0:gPaint.a0,acc:gPaint.acc}},finish:finishMark,get hands(){return hands},get ell(){return ell},initHands,startGrab,get hands2(){return handPts},get hop(){return handsOnPad}};
+window.__pad={MOBILE,get model(){return HMODEL},get handsUp(){return !!(hands||handW)},perf,get fps(){return fps},get grab(){return grab},fake(h){handPts=h},sweep(){return sweep(performance.now())},get mask(){return{hasMask,padBase}},get notes(){return notes},get groups(){return groups},get dbg(){return dbg},get steady(){return steadyN},makeGroups,mark(){const t=performance.now();groupMode=updGroupMode(t);if(groupMode)markGroups(t);else finishMark();return gPaint&&{a0:gPaint.a0,acc:gPaint.acc}},finish:finishMark,get hands(){return hands},get ell(){return ell},initHands,startGrab,get hands2(){return handPts},get hop(){return handsOnPad}};
 })();
 </script>
 </body>

@@ -3,3 +3,6 @@
   Permissions-Policy: camera=(self), microphone=(self)
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
+
+/hand_landmarker.task
+  Cache-Control: public, max-age=2592000
