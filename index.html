@@ -759,6 +759,7 @@ const gridPx=i=>notePx({ph:i/gridN()});
 // Csoportosító mód: amíg az egyik kéz ökölben van, a másik kéz mutatóujjával a körön
 // végighúzva jelölöd ki a rácspontokat (a kihagyott közbülsőket is, ha gyorsan húzod).
 // Ha az ujj lejön a körről (vagy kiengeded az öklöd), a kijelölésből csoport lesz.
+const GEST=Q.has('gestures');
 let groupMode=false,gSel=new Set(),gLast=null;
 function pointingTip(h){if(h.pinched||h.ratio<.5)return null;const P=h.pts,w=P[0];
   return dist(P[8],w)>dist(P[6],w)*1.08&&dist(P[12],w)<dist(P[10],w)*1.05?P[8]:null}
@@ -849,10 +850,12 @@ function trackHands(){
     if(grab.what==='bpm'&&rhoAt(h.pinchPt.x,h.pinchPt.y)>bpmLeave()){grab=null;return}
     moveGrab(h.pinchPt.x,h.pinchPt.y);return}
   if(grab){pokeT=0;pokeProg=0;tapT=0;tapProg=0;return}
-  groupMode=updGroupMode(performance.now());
+  // ököl-csoportosítás és tenyeres söprés egyelőre kikapcsolva: a pad fölé benyúló kezet is annak vették
+  // (?gestures visszakapcsolja; a meglévő csoportok csipentéssel továbbra is mozgathatók)
+  groupMode=GEST&&updGroupMode(performance.now());
   if(groupMode){markGroups(performance.now());pokeT=0;pokeProg=0;tapPh=null;tapProg=0;return}
   if(gPaint)finishMark();
-  if(sweep(performance.now())){tapPh=null;tapProg=0}
+  if(GEST&&sweep(performance.now())){tapPh=null;tapProg=0}
   // play/szünet: a jobb kéz kinyújtott mutatóujja rövid ideig a középső gombon
   // (a kamera nem látja az érintést, ezért egy rövid „rajta tartás" a bökés)
   const rh=handPts.find(h=>h.right&&!h.pinched),now=performance.now();
@@ -1112,7 +1115,7 @@ function frame(){
   if(ell&&maskDue(performance.now()))timed('mask',requestMask);
   timed('render',renderScene);
   $('status').textContent=$('status').dataset.err?$('status').dataset.err:grab?(grab.what==='bpm'?'Tempo: '+bpm+' BPM':grab.what==='group'?'Moving group':'Moving note'):!ell?(seed?'Searching… (tap the pad if it is not found)':'Searching for the pad…')
-    :locked?'Locked':hands||handW?'Index finger ½ s on the circle: new note · Sweep with open palm: delete · Fist + drag the other index finger: group · Pinch a group: move group · Pinch a note: move it · Right-hand pinch and twist in the centre: tempo · Right index on play: start':'Pad found · tap the centre to play';
+    :locked?'Locked':hands||handW?'Index finger ½ s on the circle: new note · Pinch a note: move it · Right-hand pinch and twist in the centre: tempo · Right index on play: start':'Pad found · tap the centre to play';
 }
 // hibakereséshez
 // a kézfelismerő (~8 MB) már az oldal megnyitásakor töltődik, nem csak a kamera indításakor
