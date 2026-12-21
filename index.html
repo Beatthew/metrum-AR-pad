@@ -84,6 +84,9 @@
    alakú padnál is stabil, és nem forgatja el a kört — az 1-es mindig felül van.
    ===================================================================== */
 const Q=new URLSearchParams(location.search);
+// telefonon könnyebb beállítások: 720p kamera, kisebb kép a kézfelismerőnek, GPU-s kézfelismerés,
+// kisebb rajzfelbontás (?mobile / ?desktop felülírja)
+const MOBILE=Q.has('mobile')||!Q.has('desktop')&&(matchMedia('(pointer:coarse)').matches||/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent));
 const DEBUG=Q.has('debug');
 const INK='96,255,157';          // az app alap témájának zöldje
 
@@ -100,7 +103,7 @@ function drawSrc(c,x,y,w,h){if(!rot){c.drawImage(src,x,y,w,h);return}
 
 /* ---------------- forrás: kamera vagy tesztkép ---------------- */
 // 1080p kamerakép (a képernyőfelvételre ez kerül); gyengébb gépen ?sd = 720p
-const HD=!new URLSearchParams(location.search).has('sd');
+const HD=Q.has('hd')||!Q.has('sd')&&!MOBILE;
 async function startCamera(){
   const v=document.createElement('video');v.playsInline=true;v.muted=true;v.setAttribute('playsinline','');
   const st=await navigator.mediaDevices.getUserMedia({audio:false,video:{
@@ -117,7 +120,7 @@ function showErr(t){const e=$('err');e.textContent=t;e.classList.remove('hide')}
 if(Q.has('test'))startImage(Q.get('test')||'test-pad.webp').then(begin);
 
 function resize(){
-  dpr=Math.min(2,window.devicePixelRatio||1);
+  dpr=Math.min(MOBILE?1.5:2,window.devicePixelRatio||1);
   if(fmt){
     // felvételi nézet: maga a vászon lesz a 16:9 / 9:16 keret, ezt veszi fel a böngésző
     const [ow,oh]=OUT[fmt],a=ow/oh,bw=Math.floor(Math.min(innerWidth,innerHeight*a)),bh=Math.floor(bw/a);
@@ -462,7 +465,7 @@ function requestMask(){
    és a kivágás nem késik a verőhöz képest. Kimenet: a kiegyenesített pad képe, ahol csak
    a verő látszik (a többi átlátszó). */
 let stickFront=localStorage.getItem('padStickFront')!=='0';
-const ST=768;let stGL=null,stKey='';
+const ST=MOBILE?512:768;let stGL=null,stKey='';
 function initStickGL(){
   const c=new OffscreenCanvas(ST,ST),g=c.getContext('webgl',{alpha:true,premultipliedAlpha:true,antialias:false,depth:false});
   if(!g)return{c:null};
@@ -682,7 +685,7 @@ let handsTry=0;
 // A kézfelismerés külön szálon fut: egy felismerés tovább tart, mint egy képkocka, a fő
 // szálon futtatva addig állna a kamerakép is. Így a kép mindig friss, a kéz pontjai pedig
 // akkor érkeznek, amikor elkészültek. Ha a külön szál nem indul, marad a fő szál.
-const HDEL=Q.has('handgpu')?['GPU','CPU']:['CPU','GPU'];
+const HDEL=Q.has('handgpu')||MOBILE&&!Q.has('handcpu')?['GPU','CPU']:['CPU','GPU'];
 const HMODEL='https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
 async function makeHands(MP,HMODEL,first,second){
   const vis=await import(MP+'/vision_bundle.mjs');
@@ -701,8 +704,10 @@ function workerHands(){return new Promise((ok,bad)=>{
   w.onerror=e=>bad(new Error(e.message||'worker'));
   w.onmessage=e=>{if(e.data.ready)ok(w);else{w.terminate();bad(new Error(e.data.fail||'worker'))}};
   w.postMessage({init:1,MP,HMODEL,first:HDEL[0],second:HDEL[1]})})}
-const HW=+Q.get('hw')||640;let handW=null,handBusy=false,handRes=null,handC=null;
-async function initHands(){
+const HW=+Q.get('hw')||(MOBILE?480:640);let handW=null,handBusy=false,handRes=null,handC=null;
+let handsInit=null;
+function initHands(){return handsInit||(handsInit=loadHands().finally(()=>{handsInit=null}))}
+async function loadHands(){
   if(hands||handW)return;
   try{
     try{handW=await workerHands();handBusy=false;
@@ -714,7 +719,7 @@ async function initHands(){
     // többnyire hálózati akadás (a modell ~8 MB, CDN-ről jön): magától újrapróbálja
     const wait=Math.min(30,2**handsTry++*2);
     $('status').dataset.err=`Hand tracking did not load (${e.message||e.name||'network'}) · retrying in ${wait} s`;
-    setTimeout(initHands,wait*1000)}
+    setTimeout(initHands,wait*1000+50)}
 }
 // a kép kicsinyítve megy át (a modell belül úgyis kis képpel dolgozik)
 function sendHandFrame(){
@@ -1107,7 +1112,9 @@ function frame(){
     :locked?'Locked':hands||handW?'Index finger ½ s on the circle: new note · Sweep with open palm: delete · Fist + drag the other index finger: group · Pinch a group: move group · Pinch a note: move it · Right-hand pinch and twist in the centre: tempo · Right index on play: start':'Pad found · tap the centre to play';
 }
 // hibakereséshez
-window.__pad={perf,get fps(){return fps},get grab(){return grab},fake(h){handPts=h},sweep(){return sweep(performance.now())},get mask(){return{hasMask,padBase}},get notes(){return notes},get groups(){return groups},get dbg(){return dbg},get steady(){return steadyN},makeGroups,mark(){const t=performance.now();groupMode=updGroupMode(t);if(groupMode)markGroups(t);else finishMark();return gPaint&&{a0:gPaint.a0,acc:gPaint.acc}},finish:finishMark,get hands(){return hands},get ell(){return ell},initHands,startGrab,get hands2(){return handPts},get hop(){return handsOnPad}};
+// a kézfelismerő (~8 MB) már az oldal megnyitásakor töltődik, nem csak a kamera indításakor
+initHands();
+window.__pad={MOBILE,perf,get fps(){return fps},get grab(){return grab},fake(h){handPts=h},sweep(){return sweep(performance.now())},get mask(){return{hasMask,padBase}},get notes(){return notes},get groups(){return groups},get dbg(){return dbg},get steady(){return steadyN},makeGroups,mark(){const t=performance.now();groupMode=updGroupMode(t);if(groupMode)markGroups(t);else finishMark();return gPaint&&{a0:gPaint.a0,acc:gPaint.acc}},finish:finishMark,get hands(){return hands},get ell(){return ell},initHands,startGrab,get hands2(){return handPts},get hop(){return handsOnPad}};
 })();
 </script>
 </body>
